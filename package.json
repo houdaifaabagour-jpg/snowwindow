@@ -1,0 +1,62 @@
+{
+  "name": "snowscreen",
+  "productName": "SnowScreen",
+  "version": "0.1.0",
+  "description": "Snow falls over your desktop, buries the screen while you are away, and gets shovelled away when you move the mouse.",
+  "main": "src/main.js",
+  "author": "Anas Elkhalee",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "demo": "SNOWSCREEN_DEMO=1 electron .",
+    "test": "node --test test/",
+    "icons": "node scripts/make-icons.js",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist": "electron-builder -mw"
+  },
+  "build": {
+    "appId": "ma.finio.snowscreen",
+    "productName": "SnowScreen",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSHighResolutionCapable": true
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "keywords": [],
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}
