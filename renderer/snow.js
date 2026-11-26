@@ -57,7 +57,7 @@ let driftGradient = null;
 // Snow that settles on the top edge of other apps' windows.
 const LEDGE_MAX = 15; // px a window top can hold
 const LEDGE_SHED_SPEED = 800; // px/s: faster than this and it slides off
-const LEDGE_HEADROOM = 10; // px of clear space needed above a window edge
+const LEDGE_HEADROOM = 26; // px of clear space needed above a window edge
 const LEDGE_FULL_HEIGHT_ROOM = 40; // ...and a lot more for a full-height window
 let ledges = new Map();
 let windowSnowOn = true;
@@ -117,7 +117,7 @@ function resize() {
     S.slump(depth, TALUS, 20);
   }
 
-  edgeReach = Math.min(140, Math.max(60, W * 0.06));
+  edgeReach = Math.min(520, Math.max(200, W * 0.18)); // how far the corners round
   rebuildGradient();
   buildSparkles();
   seedFlakes();

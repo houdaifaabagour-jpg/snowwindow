@@ -177,7 +177,8 @@ test('flakes fall and settle into the drift', () => {
 
 test('idle time buries the screen, then the pointer digs it back out', () => {
   const app = loadRenderer();
-  app.settings(DEFAULTS);
+  // thaw off: otherwise coming back melts the drift and hides what the shovel does
+  app.settings({ ...DEFAULTS, thawOnReturn: false });
 
   // five minutes away at 60 fps, with the pointer parked off-screen
   for (let i = 0; i < 60 * 300; i++) {
@@ -188,10 +189,12 @@ test('idle time buries the screen, then the pointer digs it back out', () => {
   const buried = app.meanDepth();
   assert.ok(buried > 900 * 0.5, `expected a buried screen, got ${Math.round(buried)}px`);
 
-  // come back and sweep across the drift for a second
-  let x = 200;
+  // come back and sweep across the middle of the drift, on its surface
+  const centreCol = Math.floor(app.snow().depth().length / 2);
+  const y = 900 - app.snow().surface(centreCol) + 4;
+  let x = 500;
   for (let i = 0; i < 60; i++) {
-    app.tick({ x, y: 900 - buried + 10, inside: true, idleSec: 0 });
+    app.tick({ x, y, inside: true, idleSec: 0 });
     app.run(1);
     x += 20;
   }
@@ -463,16 +466,23 @@ test('a window that fills the screen height never collects snow at the top', () 
   assert.equal(app.snow().ledges().size, 1, 'room below the bar is what matters');
 });
 
-test('a short window near the top still gets a thin cap', () => {
+test('a short window near the top still gets a cap, one hugging the bar does not', () => {
   const app = loadRenderer();
   app.settings(DEFAULTS);
   app.display({ topInset: 25 });
-  app.windows([{ id: 33, z: 0, x: 100, y: 40, w: 900, h: 300 }]);
-  app.run(60 * 6);
 
-  const ledge = app.snow().ledges().get(33);
-  assert.ok(ledge, 'it fits under the bar');
-  assert.equal(ledge.maxHeight, 13, 'capped to the room it has');
+  // 13px under the bar: too close, nothing settles (this is the band that used
+  // to show up over the clock)
+  app.windows([{ id: 33, z: 0, x: 100, y: 40, w: 900, h: 300 }]);
+  app.run(60 * 4);
+  assert.equal(app.snow().ledges().size, 0, 'too close to the menu bar');
+
+  // a little lower, with room to sit
+  app.windows([{ id: 34, z: 0, x: 100, y: 80, w: 900, h: 300 }]);
+  app.run(60 * 4);
+  const ledge = app.snow().ledges().get(34);
+  assert.ok(ledge, 'it has room, so it collects');
+  assert.equal(ledge.maxHeight, 15);
   assert.ok(ledge.y - ledge.maxHeight > 25, 'and it never reaches the menu bar');
 });
 
@@ -483,12 +493,13 @@ test('moving the pointer away from the snow stops the shovelling', () => {
   app.run(60 * 60); // a minute of snow gives a drift to aim at
 
   const before = app.meanDepth();
-  const crest = 900 - before; // H is 900 in this harness
+  const centreCol = Math.floor(app.snow().depth().length / 2);
+  const surfaceY = 900 - app.snow().surface(centreCol);
 
   // sweeping 70px (about 1.5 cm) above the snow must not touch it
-  let x = 100;
+  let x = 500;
   for (let i = 0; i < 40; i++) {
-    app.tick({ x, y: crest - 70, inside: true, idleSec: 0 });
+    app.tick({ x, y: surfaceY - 70, inside: true, idleSec: 0 });
     app.run(1);
     x += 20;
   }
@@ -498,9 +509,9 @@ test('moving the pointer away from the snow stops the shovelling', () => {
   );
 
   // touching it does dig
-  x = 100;
+  x = 500;
   for (let i = 0; i < 40; i++) {
-    app.tick({ x, y: crest + 4, inside: true, idleSec: 0 });
+    app.tick({ x, y: surfaceY + 4, inside: true, idleSec: 0 });
     app.run(1);
     x += 20;
   }
