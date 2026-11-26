@@ -43,7 +43,7 @@ function makeCanvas() {
 function loadRenderer({ width = 1600, height = 900 } = {}) {
   let clock = 0;
   let rafCallback = null;
-  const bridge = { onSettings: null, onTick: null, onCommand: null, onWindows: null };
+  const bridge = { onSettings: null, onTick: null, onCommand: null, onWindows: null, onDisplay: null };
 
   const sandbox = {
     console,
@@ -82,6 +82,9 @@ function loadRenderer({ width = 1600, height = 900 } = {}) {
       onWindows: (cb) => {
         bridge.onWindows = cb;
       },
+      onDisplay: (cb) => {
+        bridge.onDisplay = cb;
+      },
     },
   };
 
@@ -94,6 +97,7 @@ function loadRenderer({ width = 1600, height = 900 } = {}) {
     tick: (data) => bridge.onTick(data),
     command: (name) => bridge.onCommand(name),
     windows: (list) => bridge.onWindows(list),
+    display: (info) => bridge.onDisplay(info),
     /** advance N animation frames of 16.7ms each */
     run(frames = 1, ms = 1000 / 60) {
       for (let i = 0; i < frames; i++) {
@@ -140,6 +144,16 @@ function ledgeVolume(app, id) {
   if (!ledge) return 0;
   let total = 0;
   for (let i = 0; i < ledge.depth.length; i++) total += ledge.depth[i];
+  return total;
+}
+
+/** Snow in a stretch of a window top, in columns [from, to]. */
+function ledgeSumOver(app, id, from, to) {
+  const ledge = app.snow().ledges().get(id);
+  if (!ledge) return 0;
+  let total = 0;
+  const end = Math.min(to, ledge.depth.length - 1);
+  for (let i = Math.max(0, from); i <= end; i++) total += ledge.depth[i];
   return total;
 }
 
@@ -295,7 +309,7 @@ test('only the window in front keeps its snow, the covered one is left bare', ()
   const ledges = app.snow().ledges();
   assert.equal(ledges.get(2).visible, false, 'the covered window is not drawn');
   assert.equal(ledgePeak(app, 2), 0, 'and nothing lands on it');
-  assert.ok(ledgePeak(app, 1) > 0.5, 'the front window collects the snow');
+  assert.ok(ledgeVolume(app, 1) > 10, 'the front window collects the snow');
 
   // a small window in front of everything hides only the stretch it covers
   const small = { id: 3, z: -1, x: 400, y: 100, w: 400, h: 600 };
@@ -307,15 +321,18 @@ test('only the window in front keeps its snow, the covered one is left bare', ()
   assert.equal(upper.covered[colAt(150)], 0, 'the left end is still exposed');
 
   // ...and nothing lands on the hidden stretch
-  const hiddenBefore = upper.depth[colAt(600)];
-  const exposedBefore = upper.depth[colAt(150)];
+  const hiddenBefore = ledgeSumOver(app, 1, colAt(450), colAt(750));
+  const exposedBefore = ledgeSumOver(app, 1, 0, colAt(390));
   app.run(60 * 4);
   assert.equal(
-    upper.depth[colAt(600)],
+    ledgeSumOver(app, 1, colAt(450), colAt(750)),
     hiddenBefore,
     'no new snow lands where the window is covered'
   );
-  assert.ok(upper.depth[colAt(150)] > exposedBefore, 'the exposed part keeps filling');
+  assert.ok(
+    ledgeSumOver(app, 1, 0, colAt(390)) > exposedBefore,
+    'the exposed part keeps filling'
+  );
 });
 
 test('sweeping along a window top shovels the snow off it', () => {
@@ -387,4 +404,41 @@ test('snow knocked off a high window lands on the one below', () => {
 
   const belowPeak = ledgePeak(app, below.id);
   assert.ok(belowPeak > 0.5, `the lower window should catch some of it (got ${belowPeak})`);
+});
+
+test('a window pinned under the menu bar never collects snow', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.display({ topInset: 25 }); // macOS menu bar
+
+  // y=33 is the ordinary "maximized but not full screen" position: its top edge
+  // is 8px under the bar, so a drift there would climb over the clock.
+  app.windows([{ id: 21, z: 0, x: 0, y: 33, w: 1200, h: 800 }]);
+  app.run(60 * 6);
+
+  assert.equal(app.snow().ledges().size, 0, 'no ledge at all in the system strip');
+});
+
+test('a window with room below the bar caps out under it', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.display({ topInset: 25 });
+  app.windows([{ id: 22, z: 0, x: 100, y: 60, w: 900, h: 600 }]);
+  app.run(60 * 20);
+
+  const ledge = app.snow().ledges().get(22);
+  assert.ok(ledge, 'it has room, so it collects snow');
+  assert.ok(ledge.maxHeight <= 15);
+  assert.ok(ledge.y - ledge.maxHeight >= 25, 'the cap can never reach the menu bar');
+  assert.ok(ledgePeak(app, 22) <= ledge.maxHeight + 1e-6);
+});
+
+test('on Windows there is no menu bar, so a top-aligned window still gets snow', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.display({ topInset: 0 });
+  app.windows([{ id: 23, z: 0, x: 0, y: 33, w: 1200, h: 800 }]);
+  app.run(60 * 6);
+
+  assert.equal(app.snow().ledges().size, 1);
 });

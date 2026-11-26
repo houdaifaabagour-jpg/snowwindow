@@ -144,6 +144,7 @@ function createOverlay(display) {
     if (settings.enabled) win.showInactive();
     send(win, 'settings', { ...settings });
     send(win, 'windows', windowsFor({ x, y, width, height }));
+    send(win, 'display', { topInset: topInsetFor(display) });
     if (DEMO) send(win, 'command', 'demo');
     if (process.env.SNOWSCREEN_SHOT && display.id === primaryId()) maybeCapture(win);
   });
@@ -185,6 +186,20 @@ function displayInfo() {
     height: d.bounds.height,
     scaleFactor: d.scaleFactor,
   }));
+}
+
+/**
+ * Height of the strip at the top of this display that belongs to the system:
+ * the menu bar with the clock, Wi-Fi and battery on macOS, nothing on Windows.
+ * Snow is never drawn into it.
+ */
+function topInsetFor(display) {
+  try {
+    const inset = display.workArea.y - display.bounds.y;
+    return inset > 0 ? inset : 0;
+  } catch (_) {
+    return 0;
+  }
 }
 
 // Dev helper: dumps a window's own pixels to a PNG, for checking the render
@@ -653,6 +668,11 @@ if (!app.requestSingleInstanceLock()) {
 
       const onDisplayChange = () => {
         rebuildWindows();
+        const all = screen.getAllDisplays();
+        for (const [id, { win }] of overlays) {
+          const display = all.find((d) => d.id === id);
+          if (display) send(win, 'display', { topInset: topInsetFor(display) });
+        }
         send(settingsWin, 'displays:update', displayInfo());
         rebuildTray();
       };

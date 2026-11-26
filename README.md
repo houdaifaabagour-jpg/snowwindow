@@ -97,6 +97,11 @@ rectangles (`native/windowinfo.swift`, built to `build/windowinfo`; PowerShell o
 - **Full-screen windows are skipped** — on macOS the test is "its top edge is above the
   menu bar", i.e. the clock and battery are hidden; on Windows it is "it covers the whole
   display". Nothing is drawn over a film, a game or a full-screen app.
+- **The menu bar strip stays clear.** Each display reports the height of its system strip
+  (the menu bar, `workArea.y`), and snow may only settle where it fits under it: a window
+  whose top edge is less than `LEDGE_HEADROOM` (10px) below the bar collects nothing at
+  all, and any cap is clamped so it can never reach the clock, Wi-Fi or battery. Flakes
+  still fall over the bar; only accumulation is excluded.
 - **Only the front window counts.** Every window carries its depth (the order
   `CGWindowListCopyWindowInfo` / `EnumWindows` return, front to back), and each column of a
   window's top edge is marked covered when a window in front of it overlaps that column.

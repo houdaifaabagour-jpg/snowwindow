@@ -57,9 +57,11 @@ let driftGradient = null;
 // Snow that settles on the top edge of other apps' windows.
 const LEDGE_MAX = 15; // px a window top can hold
 const LEDGE_SHED_SPEED = 800; // px/s: faster than this and it slides off
+const LEDGE_HEADROOM = 10; // px of clear space needed above a window edge
 let ledges = new Map();
 let windowSnowOn = true;
 let windowRects = []; // the latest window list, front-to-back
+let topInset = 0; // the system strip at the top (menu bar): never snowed on
 
 let timeSec = 0;
 let lastFrame = 0;
@@ -243,7 +245,7 @@ function updateFlakes(dt) {
       if (ledge) {
         const ci = S.clamp(((f.x - ledge.x1) / COL_W) | 0, 0, ledge.cols - 1);
         ledge.depth[ci] = Math.min(
-          LEDGE_MAX,
+          ledge.maxHeight,
           ledge.depth[ci] + f.r * 0.5 * (1 + idleFactor * 1.5)
         );
         respawnFlake(f);
@@ -352,6 +354,12 @@ function setWindows(list) {
     const x2 = Math.min(W + COL_W, w.x + w.w);
     if (x2 - x1 < 80) continue;
     if (w.y < 2 || w.y > H - 6) continue; // off the top or the bottom
+
+    // Snow may only settle where it can sit without touching the menu bar
+    // (clock, Wi-Fi, battery), so a window pinned to the top of the screen
+    // never collects any.
+    const room = w.y - topInset - 2;
+    if (room < LEDGE_HEADROOM) continue;
     seen.add(w.id);
 
     const cols = Math.max(2, Math.ceil((x2 - x1) / COL_W));
@@ -372,6 +380,7 @@ function setWindows(list) {
         grad: null,
         gradY: -1,
         visible: true,
+        maxHeight: Math.min(LEDGE_MAX, room),
       });
       continue;
     }
@@ -384,6 +393,7 @@ function setWindows(list) {
     ledge.x2 = x2;
     ledge.y = w.y;
     ledge.z = Number.isFinite(w.z) ? w.z : ledge.z;
+    ledge.maxHeight = Math.min(LEDGE_MAX, room);
     ledge.prevX = x1;
     ledge.prevY = w.y;
     ledge.at = now;
@@ -456,12 +466,13 @@ function drawLedges() {
     for (let i = 0; i < ledge.cols; i++) if (ledge.depth[i] > peak) peak = ledge.depth[i];
     if (peak < 0.4) continue;
 
-    if (!ledge.grad || ledge.gradY !== ledge.y) {
-      const grad = ctx.createLinearGradient(0, ledge.y - LEDGE_MAX, 0, ledge.y);
+    if (!ledge.grad || ledge.gradY !== ledge.y || ledge.gradMax !== ledge.maxHeight) {
+      const grad = ctx.createLinearGradient(0, ledge.y - ledge.maxHeight, 0, ledge.y);
       grad.addColorStop(0, 'rgba(255,255,255,0.98)');
       grad.addColorStop(1, 'rgba(226,238,252,1)');
       ledge.grad = grad;
       ledge.gradY = ledge.y;
+      ledge.gradMax = ledge.maxHeight;
     }
 
     const steps = Math.min(ledge.cols, 180);
@@ -478,7 +489,10 @@ function drawLedges() {
       const ci = Math.min(ledge.cols - 1, Math.round(t * (ledge.cols - 1)));
       const edge = Math.min(1, (t * span) / taper, ((1 - t) * span) / taper);
       const hidden = ledge.covered && ledge.covered[ci];
-      const h = hidden ? 0 : Math.max(0, ledge.depth[ci]) * (0.2 + 0.8 * Math.max(0, edge));
+      const h = hidden
+        ? 0
+        : Math.min(ledge.maxHeight, Math.max(0, ledge.depth[ci])) *
+          (0.2 + 0.8 * Math.max(0, edge));
       const y = ledge.y - h;
       const mx = (prevX + x) / 2;
       const my = (prevY + y) / 2;
@@ -615,7 +629,7 @@ function updatePowder(dt) {
       const ledge = ledgeBetween(p.x, fromY, p.y);
       if (ledge) {
         const ci = S.clamp(((p.x - ledge.x1) / COL_W) | 0, 0, ledge.cols - 1);
-        ledge.depth[ci] = Math.min(LEDGE_MAX, ledge.depth[ci] + p.r * 0.4);
+        ledge.depth[ci] = Math.min(ledge.maxHeight, ledge.depth[ci] + p.r * 0.4);
         powder.splice(i, 1);
         continue;
       }
@@ -853,6 +867,15 @@ function demoFill() {
   hadSnowDay = true;
 }
 
+/** The system strip at the top of this display (the menu bar). Snow stays out. */
+function setDisplayInfo(data) {
+  const inset = Number(data && data.topInset);
+  const next = Number.isFinite(inset) && inset > 0 ? inset : 0;
+  if (next === topInset) return;
+  topInset = next;
+  ledges.clear(); // they are rebuilt from the next window list
+}
+
 function clearAll() {
   clearSpeed = 1.6;
   powder.length = 0;
@@ -861,6 +884,7 @@ function clearAll() {
 window.snowscreen.onSettings(applySettings);
 window.snowscreen.onTick(handleTick);
 window.snowscreen.onWindows(setWindows);
+window.snowscreen.onDisplay(setDisplayInfo);
 window.snowscreen.onCommand((name) => {
   if (name === 'clear') clearAll();
   if (name === 'demo') {
