@@ -279,8 +279,12 @@ test('closing a window drops its snow, disabling window snow clears them all', (
   app.run(60 * 6);
   assert.equal(app.snow().ledges().size, 2);
 
-  app.windows([WINDOW]);
+  app.windows([WINDOW]); // the second window closes
   assert.equal(app.snow().ledges().size, 1, 'a closed window is gone');
+  assert.ok(
+    app.snow().powder().length > 20,
+    `its snow comes down as an avalanche, not a puff (${app.snow().powder().length} lumps)`
+  );
 
   app.settings({ ...DEFAULTS, windowSnow: false });
   assert.equal(app.snow().ledges().size, 0, 'turning it off clears the ledges');
@@ -501,4 +505,20 @@ test('moving the pointer away from the snow stops the shovelling', () => {
     x += 20;
   }
   assert.ok(app.meanDepth() < before * 0.9, 'and it shovels where it is touched');
+});
+
+test('the drift runs down into the screen corners instead of a straight cut', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+  app.run(60 * 90); // let a real drift build
+
+  const surface = app.snow().surface;
+  const depth = app.snow().depth();
+  const centre = Math.floor(depth.length / 2);
+
+  assert.ok(surface(0) < 2, `the very edge holds no snow (${surface(0).toFixed(2)})`);
+  assert.ok(surface(4) < surface(centre) * 0.6, 'and it ramps up from there');
+  assert.ok(surface(centre) > 20, 'the middle keeps its drift');
+  assert.ok(surface(20) > surface(8), 'the ramp is monotonic going inward');
 });

@@ -63,6 +63,7 @@ let ledges = new Map();
 let windowSnowOn = true;
 let windowRects = []; // the latest window list, front-to-back
 let topInset = 0; // the system strip at the top (menu bar): never snowed on
+let edgeReach = 96; // how far in from the screen edge the drift rounds off
 
 let timeSec = 0;
 let lastFrame = 0;
@@ -116,6 +117,7 @@ function resize() {
     S.slump(depth, TALUS, 20);
   }
 
+  edgeReach = Math.min(140, Math.max(60, W * 0.06));
   rebuildGradient();
   buildSparkles();
   seedFlakes();
@@ -257,7 +259,7 @@ function updateFlakes(dt) {
       }
 
       const ci = f.x <= 0 ? 0 : f.x >= W ? cols - 1 : (f.x / COL_W) | 0;
-      const surface = H - depth[ci];
+      const surface = H - surfaceDepth(ci);
       if (f.y >= surface) {
         S.deposit(depth, ci, f.r * 0.55 * (0.6 + Math.random() * 0.9), H * 0.995);
         respawnFlake(f);
@@ -306,6 +308,25 @@ function updateHeight(dt) {
   S.slump(depth, TALUS, 3, hold);
 }
 
+/**
+ * The drift has to run down into the corners instead of meeting the left and
+ * right screen edges in a vertical cut. This is a *surface* transform, not a
+ * clamp on the heightmap: the talus rule would keep pushing snow into a clamped
+ * corner and the drift would slowly bleed away.
+ */
+function taperAt(i) {
+  const x = i * COL_W + COL_W / 2;
+  const nearest = Math.min(x, W - x);
+  if (nearest >= edgeReach) return 1;
+  const t = nearest / edgeReach;
+  return t * t * (3 - 2 * t); // smoothstep
+}
+
+/** The snow height actually seen at a column, with the edges rounded off. */
+function surfaceDepth(i) {
+  return depth[i] * taperAt(i);
+}
+
 /* ------------------------------------------------------------------- shovel */
 
 /* ------------------------------------------------------------------ ledges */
@@ -325,16 +346,19 @@ function shedLedge(ledge) {
   let volume = 0;
   for (let i = 0; i < ledge.cols; i++) volume += ledge.depth[i];
 
-  if (volume > 3 && powder.length < MAX_POWDER) {
-    const puffs = Math.min(26, 2 + Math.floor(volume / 5));
-    for (let k = 0; k < puffs; k++) {
-      const x = ledge.x1 + Math.random() * (ledge.x2 - ledge.x1);
+  if (volume > 3) {
+    // it comes off as a curtain along the whole edge, in lumps that fall to
+    // whatever is below — the ground drift or another window
+    const lumps = Math.min(90, 4 + Math.floor(volume / 3));
+    const span = ledge.x2 - ledge.x1;
+    for (let k = 0; k < lumps; k++) {
+      const x = ledge.x1 + Math.random() * span;
       spawnPowder(
         x,
-        ledge.y - 2,
-        (Math.random() - 0.5) * 120,
-        -10 - Math.random() * 80,
-        1 + Math.random() * 1.8
+        ledge.y - 1 - Math.random() * 3,
+        (Math.random() - 0.5) * 90,
+        -8 - Math.random() * 40,
+        1.0 + Math.random() * 2.2
       );
     }
   }
@@ -383,6 +407,7 @@ function setWindows(list) {
         prevX: x1,
         prevY: w.y,
         at: now,
+        seenAt: now,
         grad: null,
         gradY: -1,
         visible: true,
@@ -403,12 +428,16 @@ function setWindows(list) {
     ledge.prevX = x1;
     ledge.prevY = w.y;
     ledge.at = now;
+    ledge.seenAt = now;
     if (cols !== ledge.cols) resampleLedge(ledge, cols);
   }
 
   for (const [id, ledge] of ledges) {
     if (!seen.has(id)) {
       shedLedge(ledge);
+      ledges.delete(id);
+    } else if (now - ledge.seenAt > 1500) {
+      // a window we stopped hearing about entirely: drop it quietly
       ledges.delete(id);
     }
   }
@@ -509,8 +538,15 @@ function drawLedges() {
 
     ctx.lineTo(ledge.x2, ledge.y + 2);
     ctx.closePath();
+
+    // a shadow along the window edge, so the snow looks attached to it
+    ctx.save();
+    ctx.shadowColor = 'rgba(26,44,74,0.45)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
     ctx.fillStyle = ledge.grad;
     ctx.fill();
+    ctx.restore();
 
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineWidth = 1;
@@ -539,8 +575,8 @@ function shovel(dt) {
   let removedTotal = biteField(
     depth,
     0,
-    (i) => S.inSnowFactor(pointer.y, H - depth[i], groundReach),
-    { radius, speed, motion, hold, spawnYAt: (i) => H - depth[i] + 6 }
+    (i) => S.inSnowFactor(pointer.y, H - surfaceDepth(i), groundReach),
+    { radius, speed, motion, hold, spawnYAt: (i) => H - surfaceDepth(i) + 6 }
   );
 
   // the snow sitting on top of the windows: the pointer has to be at the edge
@@ -559,7 +595,7 @@ function shovel(dt) {
   // a fast sweep through deep snow throws a cloud off the crest
   if (removedTotal > 40 && motion > 0.5 && Math.random() < 0.5) {
     const ci = S.clamp((pointer.x / COL_W) | 0, 0, cols - 1);
-    const surface = H - depth[ci];
+    const surface = H - surfaceDepth(ci);
     for (let k = 0; k < 6; k++) {
       spawnPowder(
         pointer.x + (Math.random() - 0.5) * 40,
@@ -644,7 +680,7 @@ function updatePowder(dt) {
     }
 
     const ci = p.x <= 0 ? 0 : p.x >= W ? cols - 1 : (p.x / COL_W) | 0;
-    const surface = H - depth[ci];
+    const surface = H - surfaceDepth(ci);
     if (p.y >= surface && p.vy > 0) {
       S.deposit(depth, ci, p.r * 0.5, H * 0.995);
       powder.splice(i, 1);
@@ -675,11 +711,11 @@ function updateIdle(dt) {
 function crestPath(offsetY) {
   ctx.beginPath();
   let prevX = -COL_W * 2;
-  let prevY = H - depth[0] + offsetY;
+  let prevY = H - surfaceDepth(0) + offsetY;
   ctx.moveTo(prevX, prevY);
   for (let i = 0; i < cols; i++) {
     const x = i * COL_W + COL_W / 2;
-    const y = H - depth[i] + offsetY;
+    const y = H - surfaceDepth(i) + offsetY;
     const mx = (prevX + x) / 2;
     const my = (prevY + y) / 2;
     ctx.quadraticCurveTo(prevX, prevY, mx, my);
@@ -733,7 +769,7 @@ function drawDrift() {
   // sparkle specks inside the snow
   for (let i = 0; i < sparkles.length; i++) {
     const s = sparkles[i];
-    const d = depth[s.col] || 0;
+    const d = surfaceDepth(s.col) || 0;
     if (d < 18) continue;
     const y = H - d * (1 - s.drop);
     if (y < H - d + 6 || y > H) continue;
@@ -914,6 +950,7 @@ requestAnimationFrame(frame);
 if (window.SNOWSCREEN_DEBUG) {
   window.__snow = {
     depth: () => depth,
+    surface: (i) => surfaceDepth(i),
     powder: () => powder,
     flakes: () => flakes,
     ledges: () => ledges,

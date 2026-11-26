@@ -39,7 +39,7 @@ notarization, otherwise Gatekeeper warns on first launch.
 | | |
 |---|---|
 | **Falls** | Every flake keeps its own fall speed and sways in a slow wind that gusts. |
-| **Piles up** | A drift grows along the bottom of the screen, slumping to a natural slope. |
+| **Piles up** | A drift grows along the bottom of the screen, slumping to a natural slope and running down into the screen corners. |
 | **On your windows** | Snow settles along the top edge of each window in front, and slides off when you move or shake one. |
 | **Buried** | After ~20s of no input the storm builds; a few minutes later the drift has climbed up the screen and a white haze closes in. |
 | **Shovelled** | Moving the pointer through the snow digs it out in a swath, throws powder that lands again, and leaves a trench that holds its walls for a few seconds before relaxing. |
@@ -106,8 +106,9 @@ rectangles (`native/windowinfo.swift`, built to `build/windowinfo`; PowerShell o
   `CGWindowListCopyWindowInfo` / `EnumWindows` return, front to back), and each column of a
   window's top edge is marked covered when a window in front of it overlaps that column.
   Covered columns collect no snow and are not drawn.
-- A window moved gently carries its snow; a jolt (over ~800 px/s) sheds it as powder, which
-  lands on the window below or on the ground.
+- A window moved gently carries its snow; a jolt (over ~800 px/s) sheds it, and closing or
+  minimising a window drops the whole cap as an avalanche of lumps that fall to the window
+  below or to the drift at the bottom.
 - Snow on a window top is shovelled with the pointer exactly like the drift at the bottom:
   sweep along the edge and it is brushed off.
 
