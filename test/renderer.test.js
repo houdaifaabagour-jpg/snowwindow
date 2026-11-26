@@ -43,7 +43,7 @@ function makeCanvas() {
 function loadRenderer({ width = 1600, height = 900 } = {}) {
   let clock = 0;
   let rafCallback = null;
-  const bridge = { onSettings: null, onTick: null, onCommand: null };
+  const bridge = { onSettings: null, onTick: null, onCommand: null, onWindows: null };
 
   const sandbox = {
     console,
@@ -79,6 +79,9 @@ function loadRenderer({ width = 1600, height = 900 } = {}) {
       onCommand: (cb) => {
         bridge.onCommand = cb;
       },
+      onWindows: (cb) => {
+        bridge.onWindows = cb;
+      },
     },
   };
 
@@ -90,6 +93,7 @@ function loadRenderer({ width = 1600, height = 900 } = {}) {
     settings: (s) => bridge.onSettings(s),
     tick: (data) => bridge.onTick(data),
     command: (name) => bridge.onCommand(name),
+    windows: (list) => bridge.onWindows(list),
     /** advance N animation frames of 16.7ms each */
     run(frames = 1, ms = 1000 / 60) {
       for (let i = 0; i < frames; i++) {
@@ -116,9 +120,28 @@ const DEFAULTS = {
   snowDay: true,
   thawOnReturn: true,
   melt: false,
+  windowSnow: true,
   idleDelaySec: 20,
   growSeconds: 210,
 };
+
+const WINDOW = { id: 7, z: 0, x: 120, y: 300, w: 700, h: 500 };
+
+function ledgePeak(app, id) {
+  const ledge = app.snow().ledges().get(id);
+  if (!ledge) return 0;
+  let peak = 0;
+  for (let i = 0; i < ledge.depth.length; i++) peak = Math.max(peak, ledge.depth[i]);
+  return peak;
+}
+
+function ledgeVolume(app, id) {
+  const ledge = app.snow().ledges().get(id);
+  if (!ledge) return 0;
+  let total = 0;
+  for (let i = 0; i < ledge.depth.length; i++) total += ledge.depth[i];
+  return total;
+}
 
 test('renderer boots and draws frames without throwing', () => {
   const app = loadRenderer();
@@ -194,4 +217,174 @@ test('intensity changes how much snow is on screen', () => {
     counts.blizzard > counts.light * 2,
     `blizzard ${counts.blizzard} should out-snow light ${counts.light}`
   );
+});
+
+test('snow settles on a window top and never gets deeper than the cap', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+  app.windows([WINDOW]);
+
+  app.run(60 * 6);
+  const early = ledgePeak(app, WINDOW.id);
+  assert.ok(early > 0.5, `snow should be collecting on the window top (got ${early})`);
+
+  app.run(60 * 30);
+  const late = ledgePeak(app, WINDOW.id);
+  assert.ok(late <= 15.001, `a window top holds at most 15px, got ${late}`);
+  assert.ok(late >= early, 'it keeps filling while snow falls');
+});
+
+test('a window moved gently carries its snow, a jolt sheds it', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+  app.windows([WINDOW]);
+  app.run(60 * 6);
+
+  const before = ledgePeak(app, WINDOW.id);
+  assert.ok(before > 0.5);
+
+  // 4px in one frame is a gentle drag: the snow rides along
+  app.run(1);
+  app.windows([{ ...WINDOW, x: WINDOW.x + 4, y: WINDOW.y + 2 }]);
+  assert.ok(ledgePeak(app, WINDOW.id) >= before * 0.99, 'gentle moves keep the snow');
+
+  // 400px in one frame is a jolt: it all comes off
+  app.run(1);
+  app.windows([{ ...WINDOW, x: WINDOW.x + 404, y: WINDOW.y + 402 }]);
+  assert.equal(ledgePeak(app, WINDOW.id), 0, 'the snow slides off a jolted window');
+  assert.ok(app.snow().powder().length > 0, 'it falls as powder');
+});
+
+test('closing a window drops its snow, disabling window snow clears them all', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+  app.windows([WINDOW, { ...WINDOW, id: 9, x: 900, y: 200 }]);
+  app.run(60 * 6);
+  assert.equal(app.snow().ledges().size, 2);
+
+  app.windows([WINDOW]);
+  assert.equal(app.snow().ledges().size, 1, 'a closed window is gone');
+
+  app.settings({ ...DEFAULTS, windowSnow: false });
+  assert.equal(app.snow().ledges().size, 0, 'turning it off clears the ledges');
+});
+
+test('window tops are ignored when window snow is off', () => {
+  const app = loadRenderer();
+  app.settings({ ...DEFAULTS, windowSnow: false });
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+  app.windows([WINDOW]);
+  app.run(60 * 5);
+  assert.equal(app.snow().ledges().size, 0);
+  assert.equal(ledgePeak(app, WINDOW.id), 0);
+});
+
+test('only the window in front keeps its snow, the covered one is left bare', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+
+  const front = { id: 1, z: 0, x: 0, y: 200, w: 1200, h: 700 };
+  const back = { id: 2, z: 1, x: 100, y: 300, w: 900, h: 500 };
+  app.windows([front, back]);
+  app.run(60 * 8);
+
+  const ledges = app.snow().ledges();
+  assert.equal(ledges.get(2).visible, false, 'the covered window is not drawn');
+  assert.equal(ledgePeak(app, 2), 0, 'and nothing lands on it');
+  assert.ok(ledgePeak(app, 1) > 0.5, 'the front window collects the snow');
+
+  // a small window in front of everything hides only the stretch it covers
+  const small = { id: 3, z: -1, x: 400, y: 100, w: 400, h: 600 };
+  app.windows([small, front, back]);
+  const upper = app.snow().ledges().get(1);
+  assert.equal(upper.visible, true, 'its edge still sticks out either side');
+  const colAt = (x) => Math.floor((x - upper.x1) / 6);
+  assert.equal(upper.covered[colAt(600)], 1, 'the middle is behind the small window');
+  assert.equal(upper.covered[colAt(150)], 0, 'the left end is still exposed');
+
+  // ...and nothing lands on the hidden stretch
+  const hiddenBefore = upper.depth[colAt(600)];
+  const exposedBefore = upper.depth[colAt(150)];
+  app.run(60 * 4);
+  assert.equal(
+    upper.depth[colAt(600)],
+    hiddenBefore,
+    'no new snow lands where the window is covered'
+  );
+  assert.ok(upper.depth[colAt(150)] > exposedBefore, 'the exposed part keeps filling');
+});
+
+test('sweeping along a window top shovels the snow off it', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: 0, y: 0, inside: true, idleSec: 0 });
+  app.windows([WINDOW]);
+  app.run(60 * 8);
+
+  const before = ledgeVolume(app, WINDOW.id);
+  assert.ok(before > 10, 'there is snow to clear');
+
+  let x = WINDOW.x + 20;
+  for (let i = 0; i < 40; i++) {
+    app.tick({ x, y: WINDOW.y, inside: true, idleSec: 0 });
+    app.run(1);
+    x += 24;
+  }
+
+  // a little snow falls back on it during the sweep, so compare the whole cap
+  const after = ledgeVolume(app, WINDOW.id);
+  assert.ok(
+    after < before * 0.4,
+    `the cap should be shovelled away (${before.toFixed(0)} -> ${after.toFixed(0)})`
+  );
+  assert.ok(app.snow().powder().length > 0, 'brushing it throws powder');
+});
+
+test('brushing well below a window top leaves its snow alone', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: 0, y: 0, inside: true, idleSec: 0 });
+  app.windows([WINDOW]);
+  app.run(60 * 8);
+
+  const before = ledgePeak(app, WINDOW.id);
+  let x = WINDOW.x + 20;
+  for (let i = 0; i < 30; i++) {
+    app.tick({ x, y: WINDOW.y + 400, inside: true, idleSec: 0 });
+    app.run(1);
+    x += 20;
+  }
+
+  assert.ok(
+    ledgePeak(app, WINDOW.id) >= before * 0.95,
+    'the brush has to be at the cap, not in the middle of the window'
+  );
+});
+
+test('snow knocked off a high window lands on the one below', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: 0, y: 0, inside: true, idleSec: 0 });
+
+  const top = { id: 11, z: 0, x: 100, y: 200, w: 700, h: 300 };
+  const below = { id: 12, z: 1, x: 100, y: 600, w: 700, h: 300 };
+  app.windows([top, below]);
+  app.run(60 * 8);
+
+  // sweep the top window clean
+  let x = top.x + 20;
+  for (let i = 0; i < 40; i++) {
+    app.tick({ x, y: top.y, inside: true, idleSec: 0 });
+    app.run(1);
+    x += 24;
+  }
+  // let the powder fall onto the window underneath
+  app.run(60 * 3);
+
+  const belowPeak = ledgePeak(app, below.id);
+  assert.ok(belowPeak > 0.5, `the lower window should catch some of it (got ${belowPeak})`);
 });

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>SnowScreen Settings</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <header class="titlebar">
+      <div class="brand"><span class="flake">❄</span> SnowScreen</div>
+      <div class="sub" id="scheduleStatus">Snow runs until you turn it off</div>
+    </header>
+
+    <main>
+      <section>
+        <h2>Snow</h2>
+
+        <div class="row">
+          <div class="label">
+            <b>Snow is falling</b>
+            <span>Turn the weather off without quitting</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="enabled" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Intensity</b></div>
+          <div class="segmented" id="intensity">
+            <button type="button" data-value="light">Light</button>
+            <button type="button" data-value="medium">Medium</button>
+            <button type="button" data-value="blizzard">Blizzard</button>
+          </div>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Fall speed</b><em id="speedValue">1.0×</em></div>
+          <input type="range" id="fallSpeed" min="0.3" max="3" step="0.1" />
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Snow day while away</b>
+            <span>Keeps snowing until the screen is buried</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="snowDay" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Full snow day after</b><em id="growValue">3.5 min</em></div>
+          <input type="range" id="grow" min="1" max="10" step="0.5" />
+        </div>
+
+        <div class="row">
+          <div class="label"><b>Thaw when you come back</b><span>Melt the deep drift down after a snow day</span></div>
+          <label class="switch"><input type="checkbox" id="thawOnReturn" /><span></span></label>
+        </div>
+
+        <div class="row">
+          <div class="label"><b>Melt slowly</b><span>Never piles up</span></div>
+          <label class="switch"><input type="checkbox" id="melt" /><span></span></label>
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Snow on window tops</b>
+            <span>Settles on your open windows and slides off when you move one</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="windowSnow" /><span></span></label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Screens</h2>
+        <div class="chips">
+          <button type="button" id="allScreens">All screens</button>
+          <button type="button" id="mainScreen">Main only</button>
+        </div>
+        <div class="displays" id="displays"></div>
+      </section>
+
+      <section>
+        <h2>Schedule</h2>
+
+        <div class="row">
+          <div class="label">
+            <b>Stop snowing at</b>
+            <span>One shot — snow goes off and stays off</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="scheduleEnabled" /><span></span></label>
+        </div>
+
+        <input type="datetime-local" id="until" />
+
+        <div class="chips" id="presets">
+          <button type="button" data-min="30">+30 min</button>
+          <button type="button" data-min="60">+1 h</button>
+          <button type="button" data-min="120">+2 h</button>
+          <button type="button" data-tonight="1">Tonight 23:00</button>
+          <button type="button" data-tomorrow="1">Tomorrow 08:00</button>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <button type="button" class="ghost" id="reset">Reset to defaults</button>
+      <button type="button" class="ghost" id="quit">Quit SnowScreen</button>
+    </footer>
+
+    <script src="settings-model.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

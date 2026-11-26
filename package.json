@@ -14,7 +14,8 @@
     "icons": "node scripts/make-icons.js",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
-    "dist": "electron-builder -mw"
+    "dist": "electron-builder -mw",
+    "native": "swiftc -O -o build/windowinfo native/windowinfo.swift"
   },
   "build": {
     "appId": "ma.finio.snowscreen",
@@ -39,13 +40,25 @@
       "extendInfo": {
         "LSUIElement": true,
         "NSHighResolutionCapable": true
-      }
+      },
+      "extraResources": [
+        {
+          "from": "build/windowinfo",
+          "to": "native/windowinfo"
+        }
+      ]
     },
     "win": {
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "native/windowinfo.ps1",
+          "to": "native/windowinfo.ps1"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,

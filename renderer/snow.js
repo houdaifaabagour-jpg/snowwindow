@@ -36,6 +36,7 @@ const INTENSITY_MUL = { light: 0.5, medium: 1, blizzard: 1.9 };
 
 let settings = { ...DEFAULTS };
 let intensityMul = 1;
+let speedMul = 1;
 
 let W = 1;
 let H = 1;
@@ -52,6 +53,13 @@ let flakes = [];
 let powder = [];
 let sparkles = [];
 let driftGradient = null;
+
+// Snow that settles on the top edge of other apps' windows.
+const LEDGE_MAX = 15; // px a window top can hold
+const LEDGE_SHED_SPEED = 800; // px/s: faster than this and it slides off
+let ledges = new Map();
+let windowSnowOn = true;
+let windowRects = []; // the latest window list, front-to-back
 
 let timeSec = 0;
 let lastFrame = 0;
@@ -218,10 +226,11 @@ function updateFlakes(dt) {
   const wind =
     (9 + 7 * Math.sin(timeSec * 0.19) + 4 * Math.sin(timeSec * 0.61 + 1.7)) *
     (1 + idleFactor * 1.6);
-  const fallMul = 1 + idleFactor * 1.1;
+  const fallMul = (1 + idleFactor * 1.1) * speedMul;
 
   for (let i = 0; i < flakes.length; i++) {
     const f = flakes[i];
+    const fromY = f.y;
     f.y += f.vy * fallMul * dt;
     f.x += (wind * f.drag + Math.sin(timeSec * f.swayFreq + f.phase) * f.swayAmp) * dt;
 
@@ -229,6 +238,18 @@ function updateFlakes(dt) {
     else if (f.x > W + 80) f.x -= W + 160;
 
     if (f.y > 0) {
+      // a window top between here and there catches it first
+      const ledge = ledgeBetween(f.x, fromY, f.y);
+      if (ledge) {
+        const ci = S.clamp(((f.x - ledge.x1) / COL_W) | 0, 0, ledge.cols - 1);
+        ledge.depth[ci] = Math.min(
+          LEDGE_MAX,
+          ledge.depth[ci] + f.r * 0.5 * (1 + idleFactor * 1.5)
+        );
+        respawnFlake(f);
+        continue;
+      }
+
       const ci = f.x <= 0 ? 0 : f.x >= W ? cols - 1 : (f.x / COL_W) | 0;
       const surface = H - depth[ci];
       if (f.y >= surface) {
@@ -281,6 +302,202 @@ function updateHeight(dt) {
 
 /* ------------------------------------------------------------------- shovel */
 
+/* ------------------------------------------------------------------ ledges */
+
+function resampleLedge(ledge, cols) {
+  const next = new Float32Array(cols);
+  for (let i = 0; i < cols; i++) {
+    const source = Math.min(ledge.cols - 1, Math.floor((i * ledge.cols) / cols));
+    next[i] = ledge.depth[source] || 0;
+  }
+  ledge.depth = next;
+  ledge.cols = cols;
+}
+
+/** The snow on a moved window falls off in puffs and lands on whatever is below. */
+function shedLedge(ledge) {
+  let volume = 0;
+  for (let i = 0; i < ledge.cols; i++) volume += ledge.depth[i];
+
+  if (volume > 3 && powder.length < MAX_POWDER) {
+    const puffs = Math.min(26, 2 + Math.floor(volume / 5));
+    for (let k = 0; k < puffs; k++) {
+      const x = ledge.x1 + Math.random() * (ledge.x2 - ledge.x1);
+      spawnPowder(
+        x,
+        ledge.y - 2,
+        (Math.random() - 0.5) * 120,
+        -10 - Math.random() * 80,
+        1 + Math.random() * 1.8
+      );
+    }
+  }
+  ledge.depth.fill(0);
+}
+
+/** Receives the rectangles of the other apps' windows for this display. */
+function setWindows(list) {
+  if (!windowSnowOn || !Array.isArray(list)) {
+    if (ledges.size) ledges.clear();
+    windowRects = [];
+    return;
+  }
+
+  windowRects = list;
+  const now = performance.now();
+  const seen = new Set();
+
+  for (const w of list) {
+    const x1 = Math.max(-COL_W, w.x);
+    const x2 = Math.min(W + COL_W, w.x + w.w);
+    if (x2 - x1 < 80) continue;
+    if (w.y < 2 || w.y > H - 6) continue; // off the top or the bottom
+    seen.add(w.id);
+
+    const cols = Math.max(2, Math.ceil((x2 - x1) / COL_W));
+    const ledge = ledges.get(w.id);
+
+    if (!ledge) {
+      ledges.set(w.id, {
+        id: w.id,
+        z: Number.isFinite(w.z) ? w.z : ledges.size,
+        x1,
+        x2,
+        y: w.y,
+        cols,
+        depth: new Float32Array(cols),
+        prevX: x1,
+        prevY: w.y,
+        at: now,
+        grad: null,
+        gradY: -1,
+        visible: true,
+      });
+      continue;
+    }
+
+    const dt = Math.max(0.008, (now - ledge.at) / 1000);
+    const moved = Math.hypot(x1 - ledge.prevX, w.y - ledge.prevY);
+    if (moved > 2 && moved / dt > LEDGE_SHED_SPEED) shedLedge(ledge);
+
+    ledge.x1 = x1;
+    ledge.x2 = x2;
+    ledge.y = w.y;
+    ledge.z = Number.isFinite(w.z) ? w.z : ledge.z;
+    ledge.prevX = x1;
+    ledge.prevY = w.y;
+    ledge.at = now;
+    if (cols !== ledge.cols) resampleLedge(ledge, cols);
+  }
+
+  for (const [id, ledge] of ledges) {
+    if (!seen.has(id)) {
+      shedLedge(ledge);
+      ledges.delete(id);
+    }
+  }
+
+  // A window that is covered by a window in front of it keeps no visible snow.
+  for (const ledge of ledges.values()) computeVisibility(ledge);
+}
+
+/**
+ * Column by column: is this part of the window's top edge in front of every
+ * other window (and therefore able to hold visible snow)?
+ */
+function computeVisibility(ledge) {
+  const covered = new Uint8Array(ledge.cols);
+
+  for (let i = 0; i < windowRects.length; i++) {
+    const w = windowRects[i];
+    if (w.id === ledge.id) continue;
+    if (w.z >= ledge.z) continue; // it is behind this window
+    if (w.y > ledge.y || w.y + w.h <= ledge.y) continue; // not at this height
+
+    const from = Math.max(0, Math.floor((w.x - ledge.x1) / COL_W));
+    const to = Math.min(ledge.cols - 1, Math.ceil((w.x + w.w - ledge.x1) / COL_W));
+    for (let c = from; c <= to; c++) covered[c] = 1;
+  }
+
+  ledge.covered = covered;
+  let anyVisible = false;
+  for (let i = 0; i < ledge.cols; i++) {
+    if (!covered[i]) {
+      anyVisible = true;
+      break;
+    }
+  }
+  ledge.visible = anyVisible;
+}
+
+/** First window top the flake crossed on its way down, if any. */
+function ledgeBetween(x, fromY, toY) {
+  let frontmost = null;
+  for (const ledge of ledges.values()) {
+    if (!ledge.visible) continue;
+    if (ledge.y < fromY || ledge.y > toY) continue;
+    if (x < ledge.x1 || x > ledge.x2) continue;
+    const ci = S.clamp(((x - ledge.x1) / COL_W) | 0, 0, ledge.cols - 1);
+    if (ledge.covered && ledge.covered[ci]) continue; // behind another window there
+    if (!frontmost || ledge.z < frontmost.z) frontmost = ledge;
+  }
+  return frontmost;
+}
+
+function drawLedges() {
+  if (!ledges.size) return;
+
+  for (const ledge of ledges.values()) {
+    const span = ledge.x2 - ledge.x1;
+    if (span < 40) continue;
+    if (!ledge.visible) continue;
+
+    let peak = 0;
+    for (let i = 0; i < ledge.cols; i++) if (ledge.depth[i] > peak) peak = ledge.depth[i];
+    if (peak < 0.4) continue;
+
+    if (!ledge.grad || ledge.gradY !== ledge.y) {
+      const grad = ctx.createLinearGradient(0, ledge.y - LEDGE_MAX, 0, ledge.y);
+      grad.addColorStop(0, 'rgba(255,255,255,0.98)');
+      grad.addColorStop(1, 'rgba(226,238,252,1)');
+      ledge.grad = grad;
+      ledge.gradY = ledge.y;
+    }
+
+    const steps = Math.min(ledge.cols, 180);
+    const taper = Math.min(span * 0.06, 14);
+
+    ctx.beginPath();
+    ctx.moveTo(ledge.x1, ledge.y + 2);
+    let prevX = ledge.x1;
+    let prevY = ledge.y;
+
+    for (let i = 0; i < steps; i++) {
+      const t = steps === 1 ? 0 : i / (steps - 1);
+      const x = ledge.x1 + t * span;
+      const ci = Math.min(ledge.cols - 1, Math.round(t * (ledge.cols - 1)));
+      const edge = Math.min(1, (t * span) / taper, ((1 - t) * span) / taper);
+      const hidden = ledge.covered && ledge.covered[ci];
+      const h = hidden ? 0 : Math.max(0, ledge.depth[ci]) * (0.2 + 0.8 * Math.max(0, edge));
+      const y = ledge.y - h;
+      const mx = (prevX + x) / 2;
+      const my = (prevY + y) / 2;
+      ctx.quadraticCurveTo(prevX, prevY, mx, my);
+      prevX = x;
+      prevY = y;
+    }
+
+    ctx.lineTo(ledge.x2, ledge.y + 2);
+    ctx.closePath();
+    ctx.fillStyle = ledge.grad;
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
 function spawnPowder(x, y, vx, vy, r) {
   if (powder.length >= MAX_POWDER) return;
   powder.push({ x, y, vx, vy, r, life: 1.2 + Math.random() * 1.1, a: 0.55 + Math.random() * 0.45 });
@@ -296,38 +513,25 @@ function shovel(dt) {
   const radius = 40 + Math.min(speed, 2600) * 0.024;
   const brushHeight = radius * 1.15;
 
-  const x0 = Math.max(0, Math.floor((pointer.x - radius) / COL_W));
-  const x1 = Math.min(cols - 1, Math.ceil((pointer.x + radius) / COL_W));
+  // the drift along the bottom of the screen
+  let removedTotal = biteField(depth, 0, (i) => H - depth[i], {
+    radius,
+    brushHeight,
+    speed,
+    motion,
+    hold,
+  });
 
-  let removedTotal = 0;
-
-  for (let i = x0; i <= x1; i++) {
-    const cx = i * COL_W + COL_W / 2;
-    const dx = Math.abs(cx - pointer.x);
-    if (dx > radius) continue;
-
-    const falloff = 1 - dx / radius;
-    const surface = H - depth[i];
-    const vertical = S.verticalFactor(pointer.y, surface, brushHeight);
-    if (vertical <= 0) continue;
-
-    const removed = Math.min(depth[i], S.bite(falloff, vertical, speed, motion));
-    if (removed <= 0.05) continue;
-
-    depth[i] -= removed;
-    hold[i] = 1;
-    removedTotal += removed;
-
-    if (removed > 0.6 && Math.random() < 0.55) {
-      const launch = 0.18 + motion * 0.45;
-      spawnPowder(
-        cx,
-        Math.min(pointer.y, surface + 6),
-        pointer.vx * launch * (0.5 + Math.random()) + (Math.random() - 0.5) * 90,
-        pointer.vy * launch * (0.5 + Math.random()) - 40 - Math.random() * 150,
-        0.7 + Math.random() * 2.0
-      );
-    }
+  // the snow sitting on top of the windows
+  for (const ledge of ledges.values()) {
+    if (!ledge.visible) continue;
+    if (pointer.y < ledge.y - brushHeight - 80 || pointer.y > ledge.y + 24) continue;
+    removedTotal += biteField(ledge.depth, ledge.x1, () => ledge.y - 3, {
+      radius,
+      brushHeight,
+      speed,
+      motion,
+    });
   }
 
   // a fast sweep through deep snow throws a cloud off the crest
@@ -348,14 +552,74 @@ function shovel(dt) {
   if (thawBoost > 0) thawBoost = 0; // the shovel is doing the work now
 }
 
+/**
+ * One circular bite out of any snow field laid out in columns.
+ * `surfaceAt(i)` is where the snow surface is at that column, which is what
+ * decides whether the pointer is touching it at all.
+ */
+function biteField(field, originX, surfaceAt, opts) {
+  const { radius, brushHeight, speed, motion } = opts;
+  const holdField = opts.hold || null;
+  const count = field.length;
+
+  const x0 = Math.max(0, Math.floor((pointer.x - radius - originX) / COL_W));
+  const x1 = Math.min(count - 1, Math.ceil((pointer.x + radius - originX) / COL_W));
+  if (x1 < x0) return 0;
+
+  let removedTotal = 0;
+
+  for (let i = x0; i <= x1; i++) {
+    const cx = originX + i * COL_W + COL_W / 2;
+    const dx = Math.abs(cx - pointer.x);
+    if (dx > radius) continue;
+
+    const surface = surfaceAt(i);
+    const vertical = S.verticalFactor(pointer.y, surface, brushHeight);
+    if (vertical <= 0) continue;
+
+    const falloff = 1 - dx / radius;
+    const removed = Math.min(field[i], S.bite(falloff, vertical, speed, motion));
+    if (removed <= 0.05) continue;
+
+    field[i] -= removed;
+    if (holdField) holdField[i] = 1;
+    removedTotal += removed;
+
+    if (removed > 0.6 && Math.random() < 0.55) {
+      const launch = 0.18 + motion * 0.45;
+      spawnPowder(
+        cx,
+        Math.min(pointer.y, surface + 6),
+        pointer.vx * launch * (0.5 + Math.random()) + (Math.random() - 0.5) * 90,
+        pointer.vy * launch * (0.5 + Math.random()) - 40 - Math.random() * 150,
+        0.7 + Math.random() * 2.0
+      );
+    }
+  }
+
+  return removedTotal;
+}
+
 function updatePowder(dt) {
   for (let i = powder.length - 1; i >= 0; i--) {
     const p = powder[i];
+    const fromY = p.y;
     p.vy += 1500 * dt;
     p.vx *= 1 - 1.6 * dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.life -= dt;
+
+    // thrown snow lands on a window top on its way down
+    if (p.vy > 0) {
+      const ledge = ledgeBetween(p.x, fromY, p.y);
+      if (ledge) {
+        const ci = S.clamp(((p.x - ledge.x1) / COL_W) | 0, 0, ledge.cols - 1);
+        ledge.depth[ci] = Math.min(LEDGE_MAX, ledge.depth[ci] + p.r * 0.4);
+        powder.splice(i, 1);
+        continue;
+      }
+    }
 
     const ci = p.x <= 0 ? 0 : p.x >= W ? cols - 1 : (p.x / COL_W) | 0;
     const surface = H - depth[ci];
@@ -515,6 +779,7 @@ function frame(ts) {
   if (settings.enabled) {
     drawHaze();
     drawDrift();
+    drawLedges();
     drawParticles(flakes, false);
     drawParticles(powder, true);
   }
@@ -527,8 +792,12 @@ function frame(ts) {
 function applySettings(next) {
   settings = { ...DEFAULTS, ...next };
   intensityMul = INTENSITY_MUL[settings.intensity] || 1;
+  speedMul = S.clamp(Number(settings.fallSpeed) || 1, 0.3, 3);
+  windowSnowOn = settings.windowSnow !== false;
+  if (!windowSnowOn) ledges.clear();
   if (!settings.enabled) {
     depth.fill(0);
+    ledges.clear();
     powder.length = 0;
     flakes.length = 0;
     idleFactor = 0;
@@ -591,6 +860,7 @@ function clearAll() {
 
 window.snowscreen.onSettings(applySettings);
 window.snowscreen.onTick(handleTick);
+window.snowscreen.onWindows(setWindows);
 window.snowscreen.onCommand((name) => {
   if (name === 'clear') clearAll();
   if (name === 'demo') {
@@ -614,6 +884,7 @@ if (window.SNOWSCREEN_DEBUG) {
     depth: () => depth,
     powder: () => powder,
     flakes: () => flakes,
+    ledges: () => ledges,
     state: () => ({ cols, idleFactor, settings, pointer }),
   };
 }

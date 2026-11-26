@@ -11,6 +11,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { spawn } = require('child_process');
 const {
   app,
   BrowserWindow,
@@ -20,7 +21,10 @@ const {
   Menu,
   nativeImage,
   globalShortcut,
+  ipcMain,
 } = require('electron');
+const Settings = require('../renderer/settings-model.js');
+const { filterWindows } = require('../renderer/window-filter.js');
 
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
@@ -46,25 +50,17 @@ function log(...args) {
 process.on('uncaughtException', (err) => log('fatal:', err));
 process.on('unhandledRejection', (err) => log('unhandled rejection:', err));
 
-const DEFAULTS = {
-  enabled: true,
-  intensity: 'medium', // light | medium | blizzard
-  snowDay: true, // bury the screen while idle
-  thawOnReturn: true, // melt the deep drift back down when you come back
-  melt: false, // always melt slowly
-  idleDelaySec: 20, // grace period before "away" starts
-  growSeconds: 210, // away time to reach a full snow day
-};
-
-const INTENSITIES = ['light', 'medium', 'blizzard'];
-const WINDOW_OPTS = { show: false };
-
-let settings = { ...DEFAULTS };
+let settings = Settings.normalize({});
 /** @type {Map<number, {win: BrowserWindow, bounds: Electron.Rectangle}>} */
 const overlays = new Map();
 let tray = null;
 let tickTimer = null;
+let settingsWin = null;
 let shuttingDown = false;
+let lastTrayMinute = -1;
+let windowInfo = null;
+let lastWindows = [];
+let windowInfoFailures = 0;
 
 /* ------------------------------------------------------------------ config */
 
@@ -75,9 +71,9 @@ function settingsPath() {
 function loadSettings() {
   try {
     const raw = fs.readFileSync(settingsPath(), 'utf8');
-    settings = { ...DEFAULTS, ...JSON.parse(raw) };
+    settings = Settings.normalize(JSON.parse(raw));
   } catch (_) {
-    settings = { ...DEFAULTS };
+    settings = Settings.normalize({});
   }
 }
 
@@ -96,11 +92,11 @@ function createOverlay(display) {
   const { x, y, width, height } = display.bounds;
 
   const win = new BrowserWindow({
-    ...WINDOW_OPTS,
     x,
     y,
     width,
     height,
+    show: false,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -147,8 +143,9 @@ function createOverlay(display) {
     log('ready-to-show', display.id, 'primary=', primaryId());
     if (settings.enabled) win.showInactive();
     send(win, 'settings', { ...settings });
+    send(win, 'windows', windowsFor({ x, y, width, height }));
     if (DEMO) send(win, 'command', 'demo');
-    if (DEMO && display.id === primaryId()) maybeCapture(win);
+    if (process.env.SNOWSCREEN_SHOT && display.id === primaryId()) maybeCapture(win);
   });
   if (DEMO) {
     win.webContents.on('console-message', (...args) => {
@@ -176,13 +173,31 @@ function primaryId() {
   }
 }
 
-// Dev helper: SNOWSCREEN_SHOT=/path/out.png dumps what the overlay is drawing.
-function maybeCapture(win) {
-  const out = process.env.SNOWSCREEN_SHOT;
-  if (!out) return;
-  const delay = Number(process.env.SNOWSCREEN_SHOT_DELAY || 3500);
+/** Plain description of the displays, for the settings window and the tray. */
+function displayInfo() {
+  const primary = primaryId();
+  return screen.getAllDisplays().map((d) => ({
+    id: d.id,
+    label: d.label || '',
+    internal: !!d.internal,
+    primary: d.id === primary,
+    width: d.bounds.width,
+    height: d.bounds.height,
+    scaleFactor: d.scaleFactor,
+  }));
+}
+
+// Dev helper: dumps a window's own pixels to a PNG, for checking the render
+// without a screen recorder.
+function captureWindow(win, out, delay) {
   setTimeout(async () => {
     try {
+      if (process.env.SNOWSCREEN_SHOT_SCROLL === '1') {
+        await win.webContents.executeJavaScript(
+          'const m = document.querySelector("main"); if (m) m.scrollTop = m.scrollHeight;'
+        );
+        await new Promise((r) => setTimeout(r, 250));
+      }
       const image = await win.webContents.capturePage();
       fs.writeFileSync(out, image.toPNG());
       const size = image.getSize();
@@ -191,6 +206,12 @@ function maybeCapture(win) {
       log('capture failed', err);
     }
   }, delay);
+}
+
+function maybeCapture(win) {
+  const out = process.env.SNOWSCREEN_SHOT;
+  if (!out) return;
+  captureWindow(win, out, Number(process.env.SNOWSCREEN_SHOT_DELAY || 3500));
 }
 
 function send(win, channel, payload) {
@@ -202,9 +223,9 @@ function broadcast(channel, payload) {
   for (const { win } of overlays.values()) send(win, channel, payload);
 }
 
-function broadcastSettings() {
+function pushSettings() {
   broadcast('settings', { ...settings });
-  rebuildTray();
+  send(settingsWin, 'settings:update', { ...settings });
 }
 
 function destroyOverlays() {
@@ -216,16 +237,17 @@ function destroyOverlays() {
 
 function rebuildWindows() {
   if (shuttingDown) return;
-  const displays = screen.getAllDisplays();
-  const wanted = new Set(displays.map((d) => d.id));
+  const displays = displayInfo();
+  const wanted = new Set(Settings.activeDisplayIds(settings, displays));
+
   for (const [id, { win }] of overlays) {
     if (!wanted.has(id)) {
       if (!win.isDestroyed()) win.destroy();
       overlays.delete(id);
     }
   }
-  for (const display of displays) {
-    if (!overlays.has(display.id)) createOverlay(display);
+  for (const display of screen.getAllDisplays()) {
+    if (wanted.has(display.id) && !overlays.has(display.id)) createOverlay(display);
   }
   startTick();
 }
@@ -242,11 +264,149 @@ function setVisible(visible) {
   }
 }
 
+/* ----------------------------------------------------------------- mutate */
+
+function applySettings(next) {
+  const before = JSON.stringify([settings.displayMode, settings.displayIds]);
+  settings = Settings.normalize(next);
+  saveSettings();
+  syncWindowInfo();
+
+  if (JSON.stringify([settings.displayMode, settings.displayIds]) !== before) {
+    rebuildWindows();
+  }
+  setVisible(settings.enabled);
+  pushSettings();
+  rebuildTray();
+}
+
+function toggleEnabled() {
+  applySettings({ ...settings, enabled: !settings.enabled });
+}
+
+function clearSnow() {
+  broadcast('command', 'clear');
+}
+
+function setIntensity(value) {
+  if (!Settings.INTENSITIES.includes(value)) return;
+  applySettings({ ...settings, intensity: value });
+}
+
+function setDisplayEnabled(displayId, enabled) {
+  applySettings(Settings.setDisplay(settings, displayId, enabled, displayInfo()));
+}
+
 /* -------------------------------------------------------------- simulation */
+
+/* ------------------------------------------------------- window enumeration */
+// Snow settles on the top edge of other apps' windows. A tiny native helper
+// prints their rectangles as JSON lines — nothing else about them is read.
+
+function windowInfoPath() {
+  const name = IS_WIN ? 'windowinfo.ps1' : 'windowinfo';
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'native', name)
+    : path.join(__dirname, '..', 'build', name);
+}
+
+/** Windows that touch this overlay, in overlay-local coordinates. */
+function windowsFor(bounds) {
+  return filterWindows(lastWindows, bounds, {
+    isMac: IS_MAC,
+    selfPid: process.pid,
+    enabled: settings.windowSnow,
+  });
+}
+
+function pushWindows() {
+  for (const { win, bounds } of overlays.values()) {
+    send(win, 'windows', windowsFor(bounds));
+  }
+}
+
+function startWindowInfo() {
+  if (windowInfo || shuttingDown || !settings.windowSnow) return;
+
+  const bin = windowInfoPath();
+  if (!fs.existsSync(bin)) {
+    log('window enumerator missing at', bin, '- window-top snow is off');
+    return;
+  }
+
+  try {
+    windowInfo = IS_WIN
+      ? spawn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', bin],
+          { windowsHide: true }
+        )
+      : spawn(bin, [], { stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (err) {
+    log('window enumerator failed to start:', err.message);
+    windowInfo = null;
+    return;
+  }
+
+  let buffer = '';
+  windowInfo.stdout.on('data', (chunk) => {
+    buffer += chunk.toString('utf8');
+    let index;
+    while ((index = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      if (!line) continue;
+      try {
+        const list = JSON.parse(line);
+        if (Array.isArray(list)) {
+          windowInfoFailures = 0;
+          lastWindows = list;
+          pushWindows();
+        }
+      } catch (_) {
+        /* partial or malformed line — the next one will be fine */
+      }
+    }
+  });
+
+  windowInfo.on('error', (err) => log('window enumerator error:', err.message));
+  windowInfo.on('exit', (code) => {
+    windowInfo = null;
+    if (shuttingDown || !settings.windowSnow) return;
+    windowInfoFailures += 1;
+    if (windowInfoFailures > 3) {
+      log('window enumerator keeps exiting — snow on window tops is off until restart');
+      return;
+    }
+    setTimeout(startWindowInfo, 5000);
+  });
+  log('window enumerator started', bin);
+}
+
+function stopWindowInfo() {
+  lastWindows = [];
+  broadcast('windows', []);
+  if (windowInfo) {
+    const child = windowInfo;
+    windowInfo = null;
+    try {
+      child.kill();
+    } catch (_) {
+      /* already gone */
+    }
+  }
+}
+
+function syncWindowInfo() {
+  if (settings.windowSnow) startWindowInfo();
+  else stopWindowInfo();
+}
 
 function startTick() {
   if (tickTimer) clearInterval(tickTimer);
-  const now = Date.now();
+  const started = Date.now();
+  let seconds = 0;
+
   tickTimer = setInterval(() => {
     let idleSec;
     try {
@@ -276,44 +436,64 @@ function startTick() {
         inside,
         idleSec,
         demo: DEMO,
-        drift: Date.now() - now,
+        drift: Date.now() - started,
       });
+    }
+
+    // once a second: fire the schedule, and keep the countdown in the tray true
+    if (++seconds % 30 === 0) {
+      const now = Date.now();
+      if (Settings.isScheduleExpired(settings, now)) {
+        log('schedule ended — turning the snow off');
+        applySettings(Settings.applyExpiry(settings));
+        return;
+      }
+      if (settings.schedule.enabled) {
+        const minute = Math.floor(now / 60000);
+        if (minute !== lastTrayMinute) {
+          lastTrayMinute = minute;
+          rebuildTray();
+        }
+      }
     }
   }, 33);
 }
 
 /* -------------------------------------------------------------------- tray */
 
-function toggleEnabled() {
-  settings.enabled = !settings.enabled;
-  saveSettings();
-  setVisible(settings.enabled);
-  broadcastSettings();
-}
-
-function clearSnow() {
-  broadcast('command', 'clear');
-}
-
-function setIntensity(value) {
-  if (!INTENSITIES.includes(value)) return;
-  settings.intensity = value;
-  saveSettings();
-  broadcastSettings();
-}
-
-function toggleFlag(key) {
-  settings[key] = !settings[key];
-  saveSettings();
-  broadcastSettings();
-}
-
 function rebuildTray() {
   if (!tray) return;
-  const check = (on) => (on ? '✓' : ' ');
+  const displays = displayInfo();
+  const active = new Set(Settings.activeDisplayIds(settings, displays));
+
+  const screenItems = [
+    {
+      label: 'All screens',
+      type: 'radio',
+      checked: settings.displayMode === 'all',
+      click: () => applySettings(Settings.selectAllDisplays(settings)),
+    },
+    {
+      label: 'Main screen only',
+      type: 'radio',
+      checked: settings.displayMode === 'selected' && active.size === 1 && displays.some((d) => d.primary && active.has(d.id)),
+      click: () => applySettings(Settings.selectPrimaryDisplay(settings, displays)),
+    },
+    { type: 'separator' },
+    ...displays.map((d) => ({
+      label: d.label || `${d.internal ? 'Built-in' : 'Display'} ${d.width}×${d.height}`,
+      type: 'checkbox',
+      checked: active.has(d.id),
+      click: () => setDisplayEnabled(d.id, !active.has(d.id)),
+    })),
+  ];
 
   const template = [
     { label: 'SnowScreen', enabled: false },
+    {
+      label: Settings.describeSchedule(settings, Date.now()),
+      enabled: false,
+    },
     { type: 'separator' },
     {
       label: 'Snow is falling',
@@ -322,35 +502,22 @@ function rebuildTray() {
       accelerator: 'CmdOrCtrl+Alt+S',
       click: () => toggleEnabled(),
     },
-    { type: 'separator' },
     {
       label: 'Intensity',
-      submenu: INTENSITIES.map((value) => ({
+      submenu: Settings.INTENSITIES.map((value) => ({
         label: value[0].toUpperCase() + value.slice(1),
         type: 'radio',
         checked: settings.intensity === value,
         click: () => setIntensity(value),
       })),
     },
-    {
-      label: 'Snow day while away',
-      type: 'checkbox',
-      checked: settings.snowDay,
-      click: () => toggleFlag('snowDay'),
-    },
-    {
-      label: 'Thaw when you come back',
-      type: 'checkbox',
-      checked: settings.thawOnReturn,
-      click: () => toggleFlag('thawOnReturn'),
-    },
-    {
-      label: 'Melt slowly',
-      type: 'checkbox',
-      checked: settings.melt,
-      click: () => toggleFlag('melt'),
-    },
+    { label: 'Screens', submenu: screenItems },
     { type: 'separator' },
+    {
+      label: 'Settings…',
+      accelerator: 'CmdOrCtrl+,',
+      click: () => openSettings(),
+    },
     {
       label: 'Shovel it all away',
       accelerator: 'CmdOrCtrl+Alt+C',
@@ -361,7 +528,10 @@ function rebuildTray() {
   ];
 
   tray.setContextMenu(Menu.buildFromTemplate(template));
-  tray.setToolTip(`SnowScreen — ${settings.enabled ? settings.intensity : 'paused'}${check(settings.enabled)}`);
+  const count = overlays.size;
+  tray.setToolTip(
+    `SnowScreen — ${settings.enabled ? settings.intensity : 'off'} · ${count} screen${count === 1 ? '' : 's'}`
+  );
 }
 
 function createTray() {
@@ -382,6 +552,79 @@ function createTray() {
   });
 }
 
+/* ---------------------------------------------------------- settings window */
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    if (IS_MAC) app.focus({ steal: true });
+    settingsWin.show();
+    settingsWin.focus();
+    return settingsWin;
+  }
+
+  settingsWin = new BrowserWindow({
+    width: 560,
+    height: 820,
+    minWidth: 480,
+    minHeight: 560,
+    show: false,
+    title: 'SnowScreen Settings',
+    backgroundColor: '#0b1220',
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    ...(IS_MAC
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } }
+      : {}),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-settings.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  settingsWin.setMenuBarVisibility(false);
+  settingsWin.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'));
+  settingsWin.once('ready-to-show', () => {
+    if (IS_MAC) app.focus({ steal: true });
+    settingsWin.show();
+    if (process.env.SNOWSCREEN_SHOT_SETTINGS) {
+      captureWindow(
+        settingsWin,
+        process.env.SNOWSCREEN_SHOT_SETTINGS,
+        Number(process.env.SNOWSCREEN_SHOT_SETTINGS_DELAY || 2500)
+      );
+    }
+  });
+  settingsWin.webContents.on('did-finish-load', () => {
+    send(settingsWin, 'settings:update', { ...settings });
+    send(settingsWin, 'displays:update', displayInfo());
+  });
+  settingsWin.on('closed', () => {
+    settingsWin = null;
+  });
+  return settingsWin;
+}
+
+function registerIpc() {
+  ipcMain.handle('settings:get', () => ({ ...settings }));
+  ipcMain.handle('settings:set', (_event, next) => {
+    applySettings(next);
+    return { ...settings };
+  });
+  ipcMain.handle('displays:get', () => displayInfo());
+  ipcMain.handle('window:close', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) win.close();
+    return true;
+  });
+  ipcMain.handle('app:quit', () => {
+    app.quit();
+    return true;
+  });
+}
+
 /* -------------------------------------------------------------------- boot */
 
 if (!app.requestSingleInstanceLock()) {
@@ -389,48 +632,61 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    // Already running: just make sure the snow is on screen.
-    setVisible(settings.enabled);
+    // Already running: open the settings so the click does something visible.
+    openSettings();
   });
 
-  app.whenReady().then(() => {
-    log('ready', process.platform, process.versions.electron);
-    loadSettings();
-    if (IS_MAC && app.dock) app.dock.hide(); // menu bar app, no dock icon
-    // A tray failure must never cost us the snow itself.
-    try {
-      createTray();
-    } catch (err) {
-      log('tray failed:', err);
-    }
-    rebuildWindows();
+  app.whenReady()
+    .then(() => {
+      log('ready', process.platform, process.versions.electron);
+      loadSettings();
+      if (IS_MAC && app.dock) app.dock.hide(); // menu bar app, no dock icon
+      registerIpc();
+      // A tray failure must never cost us the snow itself.
+      try {
+        createTray();
+      } catch (err) {
+        log('tray failed:', err);
+      }
+      rebuildWindows();
+      startWindowInfo();
 
-    screen.on('display-added', rebuildWindows);
-    screen.on('display-removed', rebuildWindows);
-    screen.on('display-metrics-changed', rebuildWindows);
+      const onDisplayChange = () => {
+        rebuildWindows();
+        send(settingsWin, 'displays:update', displayInfo());
+        rebuildTray();
+      };
+      screen.on('display-added', onDisplayChange);
+      screen.on('display-removed', onDisplayChange);
+      screen.on('display-metrics-changed', onDisplayChange);
 
-    // Nothing should be drawn over a locked or sleeping screen.
-    powerMonitor.on('lock-screen', () => setVisible(false));
-    powerMonitor.on('unlock-screen', () => setVisible(settings.enabled));
-    powerMonitor.on('suspend', () => setVisible(false));
-    powerMonitor.on('resume', () => setVisible(settings.enabled));
+      // Nothing should be drawn over a locked or sleeping screen.
+      powerMonitor.on('lock-screen', () => setVisible(false));
+      powerMonitor.on('unlock-screen', () => setVisible(settings.enabled));
+      powerMonitor.on('suspend', () => setVisible(false));
+      powerMonitor.on('resume', () => setVisible(settings.enabled));
 
-    globalShortcut.register('CommandOrControl+Alt+S', toggleEnabled);
-    globalShortcut.register('CommandOrControl+Alt+C', clearSnow);
+      globalShortcut.register('CommandOrControl+Alt+S', toggleEnabled);
+      globalShortcut.register('CommandOrControl+Alt+C', clearSnow);
+      globalShortcut.register('CommandOrControl+,', () => openSettings());
 
-    app.on('activate', () => {
-      if (overlays.size === 0) rebuildWindows();
-    });
-  }).catch((err) => log('boot failed:', err));
+      app.on('activate', () => {
+        if (overlays.size === 0) rebuildWindows();
+      });
+
+      if (process.env.SNOWSCREEN_OPEN_SETTINGS === '1') openSettings();
+    })
+    .catch((err) => log('boot failed:', err));
 
   app.on('before-quit', () => {
     shuttingDown = true;
     if (tickTimer) clearInterval(tickTimer);
+    stopWindowInfo();
     globalShortcut.unregisterAll();
     destroyOverlays();
   });
 
-  // Tray-only app: closing every window must not quit.
+  // Tray-only app: closing the settings window must not quit.
   app.on('window-all-closed', (event) => {
     if (!shuttingDown) event.preventDefault();
   });
