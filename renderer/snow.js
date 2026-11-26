@@ -58,6 +58,7 @@ let driftGradient = null;
 const LEDGE_MAX = 15; // px a window top can hold
 const LEDGE_SHED_SPEED = 800; // px/s: faster than this and it slides off
 const LEDGE_HEADROOM = 10; // px of clear space needed above a window edge
+const LEDGE_FULL_HEIGHT_ROOM = 40; // ...and a lot more for a full-height window
 let ledges = new Map();
 let windowSnowOn = true;
 let windowRects = []; // the latest window list, front-to-back
@@ -157,9 +158,12 @@ function makeSprite(radius) {
   const mid = size / 2;
   const grad = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.94)');
-  grad.addColorStop(0.8, 'rgba(255,255,255,0.42)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.42, 'rgba(255,255,255,0.96)');
+  // a cool rim, so a flake is still visible over a white window (and reads as a
+  // soft shadow over a dark one)
+  grad.addColorStop(0.7, 'rgba(188,208,238,0.55)');
+  grad.addColorStop(0.88, 'rgba(108,142,196,0.22)');
+  grad.addColorStop(1, 'rgba(108,142,196,0)');
   g.fillStyle = grad;
   g.beginPath();
   g.arc(mid, mid, mid, 0, Math.PI * 2);
@@ -356,10 +360,12 @@ function setWindows(list) {
     if (w.y < 2 || w.y > H - 6) continue; // off the top or the bottom
 
     // Snow may only settle where it can sit without touching the menu bar
-    // (clock, Wi-Fi, battery), so a window pinned to the top of the screen
-    // never collects any.
+    // (clock, Wi-Fi, battery). A window that fills the screen height is pinned
+    // against the bar by definition, so it needs a lot of room before we let
+    // anything settle on it — in practice it never does.
     const room = w.y - topInset - 2;
-    if (room < LEDGE_HEADROOM) continue;
+    const fullHeight = w.h >= H * 0.85;
+    if (room < (fullHeight ? LEDGE_FULL_HEIGHT_ROOM : LEDGE_HEADROOM)) continue;
     seen.add(w.id);
 
     const cols = Math.max(2, Math.ceil((x2 - x1) / COL_W));
@@ -527,25 +533,27 @@ function shovel(dt) {
   const radius = 40 + Math.min(speed, 2600) * 0.024;
   const brushHeight = radius * 1.15;
 
-  // the drift along the bottom of the screen
-  let removedTotal = biteField(depth, 0, (i) => H - depth[i], {
-    radius,
-    brushHeight,
-    speed,
-    motion,
-    hold,
-  });
+  // the drift along the bottom of the screen: the brush only reaches a little
+  // way above the snow, so aiming away from it stops the shovelling
+  const groundReach = 18 + brushHeight * 0.2;
+  let removedTotal = biteField(
+    depth,
+    0,
+    (i) => S.inSnowFactor(pointer.y, H - depth[i], groundReach),
+    { radius, speed, motion, hold, spawnYAt: (i) => H - depth[i] + 6 }
+  );
 
-  // the snow sitting on top of the windows
+  // the snow sitting on top of the windows: the pointer has to be at the edge
+  const ledgeReach = 12 + radius * 0.2;
   for (const ledge of ledges.values()) {
     if (!ledge.visible) continue;
-    if (pointer.y < ledge.y - brushHeight - 80 || pointer.y > ledge.y + 24) continue;
-    removedTotal += biteField(ledge.depth, ledge.x1, () => ledge.y - 3, {
-      radius,
-      brushHeight,
-      speed,
-      motion,
-    });
+    if (pointer.y < ledge.y - ledgeReach || pointer.y > ledge.y + 8) continue;
+    removedTotal += biteField(
+      ledge.depth,
+      ledge.x1,
+      () => S.aboveFactor(pointer.y, ledge.y - 3, ledgeReach),
+      { radius, speed, motion, spawnYAt: () => ledge.y - 1 }
+    );
   }
 
   // a fast sweep through deep snow throws a cloud off the crest
@@ -571,8 +579,8 @@ function shovel(dt) {
  * `surfaceAt(i)` is where the snow surface is at that column, which is what
  * decides whether the pointer is touching it at all.
  */
-function biteField(field, originX, surfaceAt, opts) {
-  const { radius, brushHeight, speed, motion } = opts;
+function biteField(field, originX, verticalAt, opts) {
+  const { radius, speed, motion, spawnYAt } = opts;
   const holdField = opts.hold || null;
   const count = field.length;
 
@@ -587,8 +595,7 @@ function biteField(field, originX, surfaceAt, opts) {
     const dx = Math.abs(cx - pointer.x);
     if (dx > radius) continue;
 
-    const surface = surfaceAt(i);
-    const vertical = S.verticalFactor(pointer.y, surface, brushHeight);
+    const vertical = verticalAt(i);
     if (vertical <= 0) continue;
 
     const falloff = 1 - dx / radius;
@@ -601,9 +608,10 @@ function biteField(field, originX, surfaceAt, opts) {
 
     if (removed > 0.6 && Math.random() < 0.55) {
       const launch = 0.18 + motion * 0.45;
+      const spawnY = spawnYAt ? spawnYAt(i) : pointer.y;
       spawnPowder(
         cx,
-        Math.min(pointer.y, surface + 6),
+        Math.min(pointer.y, spawnY),
         pointer.vx * launch * (0.5 + Math.random()) + (Math.random() - 0.5) * 90,
         pointer.vy * launch * (0.5 + Math.random()) - 40 - Math.random() * 150,
         0.7 + Math.random() * 2.0

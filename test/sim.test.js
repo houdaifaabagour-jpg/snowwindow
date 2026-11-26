@@ -171,8 +171,19 @@ test('a shovelled trench keeps its walls, then settles once the snow relaxes', (
   assert.ok(S.maxSlopeOf(depth) < 1.21, 'old walls slump to the talus angle');
 });
 
-test('verticalFactor only digs near the snow surface', () => {
-  assert.equal(S.verticalFactor(1000, 1000, 40), 1);
-  assert.ok(S.verticalFactor(900, 1000, 40) < 0.5);
-  assert.equal(S.verticalFactor(200, 1000, 40), 0);
+test('the brush only reaches a little way above the snow', () => {
+  // inside the drift: full strength at any depth
+  assert.equal(S.inSnowFactor(1000, 900, 27), 1);
+  assert.equal(S.inSnowFactor(900, 900, 27), 1);
+  // just above it: weaker, and gone after the reach
+  assert.ok(S.inSnowFactor(890, 900, 27) > 0.5);
+  assert.equal(S.inSnowFactor(860, 900, 27), 0, '3 cm away must not dig');
+  assert.equal(S.inSnowFactor(500, 900, 27), 0);
+});
+
+test('a window top is only brushed at the edge line', () => {
+  assert.equal(S.aboveFactor(300, 300, 24), 1);
+  assert.equal(S.aboveFactor(276, 300, 24), 0);
+  assert.equal(S.aboveFactor(140, 300, 24), 0, 'brushing the middle of the window does nothing');
+  assert.ok(S.aboveFactor(292, 300, 24) > 0.5);
 });

@@ -433,12 +433,72 @@ test('a window with room below the bar caps out under it', () => {
   assert.ok(ledgePeak(app, 22) <= ledge.maxHeight + 1e-6);
 });
 
-test('on Windows there is no menu bar, so a top-aligned window still gets snow', () => {
+test('on Windows there is no menu bar, so a top-aligned floating window still gets snow', () => {
   const app = loadRenderer();
   app.settings(DEFAULTS);
   app.display({ topInset: 0 });
-  app.windows([{ id: 23, z: 0, x: 0, y: 33, w: 1200, h: 800 }]);
+  app.windows([{ id: 23, z: 0, x: 0, y: 33, w: 1200, h: 400 }]);
   app.run(60 * 6);
 
   assert.equal(app.snow().ledges().size, 1);
+});
+
+test('a window that fills the screen height never collects snow at the top', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.display({ topInset: 25 });
+
+  // the normal maximized app: pinned under the menu bar, nearly full height
+  app.windows([{ id: 31, z: 0, x: 0, y: 33, w: 1200, h: 900 * 0.95 }]);
+  app.run(60 * 6);
+  assert.equal(app.snow().ledges().size, 0, 'nothing settles on a full-height window');
+
+  // the same full-height window pulled well down the screen does collect
+  app.windows([{ id: 32, z: 0, x: 0, y: 200, w: 1200, h: 900 * 0.8 }]);
+  app.run(60 * 6);
+  assert.equal(app.snow().ledges().size, 1, 'room below the bar is what matters');
+});
+
+test('a short window near the top still gets a thin cap', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.display({ topInset: 25 });
+  app.windows([{ id: 33, z: 0, x: 100, y: 40, w: 900, h: 300 }]);
+  app.run(60 * 6);
+
+  const ledge = app.snow().ledges().get(33);
+  assert.ok(ledge, 'it fits under the bar');
+  assert.equal(ledge.maxHeight, 13, 'capped to the room it has');
+  assert.ok(ledge.y - ledge.maxHeight > 25, 'and it never reaches the menu bar');
+});
+
+test('moving the pointer away from the snow stops the shovelling', () => {
+  const app = loadRenderer();
+  app.settings(DEFAULTS);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 0 });
+  app.run(60 * 60); // a minute of snow gives a drift to aim at
+
+  const before = app.meanDepth();
+  const crest = 900 - before; // H is 900 in this harness
+
+  // sweeping 70px (about 1.5 cm) above the snow must not touch it
+  let x = 100;
+  for (let i = 0; i < 40; i++) {
+    app.tick({ x, y: crest - 70, inside: true, idleSec: 0 });
+    app.run(1);
+    x += 20;
+  }
+  assert.ok(
+    app.meanDepth() > before * 0.97,
+    `snow 70px away must stay put (${before.toFixed(1)} -> ${app.meanDepth().toFixed(1)})`
+  );
+
+  // touching it does dig
+  x = 100;
+  for (let i = 0; i < 40; i++) {
+    app.tick({ x, y: crest + 4, inside: true, idleSec: 0 });
+    app.run(1);
+    x += 20;
+  }
+  assert.ok(app.meanDepth() < before * 0.9, 'and it shovels where it is touched');
 });

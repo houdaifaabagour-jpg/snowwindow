@@ -530,7 +530,7 @@ function rebuildTray() {
     { type: 'separator' },
     {
       label: 'Settings…',
-      accelerator: 'CmdOrCtrl+,',
+      accelerator: 'CmdOrCtrl+Alt+,',
       click: () => openSettings(),
     },
     {
@@ -688,7 +688,7 @@ if (!app.requestSingleInstanceLock()) {
 
       globalShortcut.register('CommandOrControl+Alt+S', toggleEnabled);
       globalShortcut.register('CommandOrControl+Alt+C', clearSnow);
-      globalShortcut.register('CommandOrControl+,', () => openSettings());
+      globalShortcut.register('CommandOrControl+Alt+,', () => openSettings());
 
       app.on('activate', () => {
         if (overlays.size === 0) rebuildWindows();

@@ -94,9 +94,24 @@
     return falloff * falloff * vertical * (22 + speed * 0.02) * motion;
   }
 
-  /** Is the pointer close enough to this column's snow surface to dig? */
-  function verticalFactor(pointerY, surfaceY, brushHeight) {
-    return clamp(1 - Math.abs(pointerY - surfaceY) / (brushHeight + 90), 0, 1);
+  /**
+   * How hard a window top is being brushed: you have to be near the edge line,
+   * within `reach` px on either side. No reach beyond that at all.
+   */
+  function aboveFactor(pointerY, surfaceY, reach) {
+    if (!(reach > 0)) return pointerY >= surfaceY ? 1 : 0;
+    return clamp(1 - Math.abs(pointerY - surfaceY) / reach, 0, 1);
+  }
+
+  /**
+   * The drift along the bottom: anywhere inside the snow digs at full strength,
+   * and above the surface the brush only reaches `reach` px — moving the pointer
+   * away from the snow has to actually stop the shovelling.
+   */
+  function inSnowFactor(pointerY, surfaceY, reach) {
+    if (pointerY >= surfaceY) return 1;
+    const above = surfaceY - pointerY;
+    return reach > 0 ? clamp(1 - above / reach, 0, 1) : 0;
   }
 
   /** 0 → 1 as idle time passes the grace period and approaches a full burial. */
@@ -140,7 +155,8 @@
     growStep,
     slump,
     bite,
-    verticalFactor,
+    aboveFactor,
+    inSnowFactor,
     idleRamp,
     deposit,
     meanDepth,
