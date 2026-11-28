@@ -1,24 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#19345e"/>
-      <stop offset="100%" stop-color="#0b1528"/>
-    </linearGradient>
-    <linearGradient id="cap" x1="32" y1="13" x2="32" y2="27" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#c4e3ff"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
-  <rect x="13" y="18" width="38" height="31" rx="6" fill="#0d1b32" stroke="#6db3ff" stroke-opacity="0.45" stroke-width="2"/>
-  <path d="M11 20 C11 15 15 13 21 13 C26 13 28 15 32 14.5 C36 14 39 12.5 44 13 C49 13.5 53 15.5 53 20 C53 22.8 50.8 24.5 48.5 23.2 C46.4 22 45 25.5 42.5 25.5 C40 25.5 39 22.2 36.2 22.2 C33.5 22.2 32.2 26.8 29.2 26.8 C26.2 26.8 25.2 22.5 22.2 22.5 C19.5 22.5 18.2 24.8 15.6 24.5 C13 24.2 11 22.8 11 20 Z" fill="url(#cap)"/>
-  <g stroke="#e8f4ff" stroke-width="2.1" stroke-linecap="round">
-    <line x1="32" y1="29.5" x2="32" y2="43.5"/>
-    <line x1="25.9" y1="33" x2="38.1" y2="40"/>
-    <line x1="38.1" y1="33" x2="25.9" y2="40"/>
-    <circle cx="32" cy="36.5" r="2.1" fill="#7cc4ff" stroke="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1070 256" width="1070" height="256" role="img" aria-labelledby="title">
+  <title id="title">SnowScreen horizontal logo</title>
+  <g id="symbol">
+    <path fill="#0D1F3C" fill-rule="evenodd" d="M 52 36 H 204 A 28 28 0 0 1 232 64 V 196 A 28 28 0 0 1 204 224 H 52 A 28 28 0 0 1 24 196 V 64 A 28 28 0 0 1 52 36 Z M 56 84 C 72 84 80 100 96 100 C 112 100 118 82 136 82 C 154 82 162 96 178 96 C 190 96 196 86 206 86 V 192 A 10 10 0 0 1 196 202 H 60 A 10 10 0 0 1 50 192 V 86 C 52 85 54 84 56 84 Z"/>
+    <polygon fill="#62B4FF" points="128,106 138,130 164,126 146,146 164,166 138,162 128,186 118,162 92,166 110,146 92,126 118,130"/>
   </g>
-  <text x="78" y="34" fill="#eef5ff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="23" font-weight="700" letter-spacing="-0.3">SnowScreen</text>
-  <text x="79" y="50" fill="#89a3c7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="500">Desktop winter weather &amp; snow caps</text>
+  <g id="wordmark">
+    <path transform="translate(272.0,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 42 12 C 42 5 36 0 24 0 C 10 0 2 7 2 17 C 2 27 9 32 22 35 L 28 37 C 34 39 36 42 36 46 C 36 51 31 54 23 54 C 14 54 11 50 10 44 L 0 46 C 2 57 10 64 23 64 C 37 64 46 57 46 46 C 46 36 39 30 26 27 L 20 25 C 14 23 12 21 12 17 C 12 12 16 9 23 9 C 30 9 33 12 34 16 Z"/>
+  <path transform="translate(349.9,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 0 0 H 11 L 34.1 40 V 0 H 45 V 64 H 34 L 10.9 24 V 64 H 0 Z"/>
+  <path transform="translate(423.8,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 26 0 C 41 0 52 13 52 32 C 52 51 41 64 26 64 C 11 64 0 51 0 32 C 0 13 11 0 26 0 Z M 26 10 C 16 10 11 19 11 32 C 11 45 16 54 26 54 C 36 54 41 45 41 32 C 41 19 36 10 26 10 Z"/>
+  <path transform="translate(507.0,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 0 0 H 11 L 20.6 36 L 30.2 0 H 37.8 L 47.4 36 L 57 0 H 68 L 53 64 H 43 L 34 30.4 L 25 64 H 15 Z"/>
+  <path transform="translate(611.2,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 42 12 C 42 5 36 0 24 0 C 10 0 2 7 2 17 C 2 27 9 32 22 35 L 28 37 C 34 39 36 42 36 46 C 36 51 31 54 23 54 C 14 54 11 50 10 44 L 0 46 C 2 57 10 64 23 64 C 37 64 46 57 46 46 C 46 36 39 30 26 27 L 20 25 C 14 23 12 21 12 17 C 12 12 16 9 23 9 C 30 9 33 12 34 16 Z"/>
+  <path transform="translate(689.1,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 46 16 C 41 6 33 0 23 0 C 9 0 0 13 0 32 C 0 51 9 64 23 64 C 34 64 42 57 46 47 L 36 44 C 33 50 29 54 23 54 C 15 54 11 45 11 32 C 11 19 15 10 23 10 C 29 10 33 14 36 20 Z"/>
+  <path transform="translate(765.7,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 0 0 H 25 C 37 0 44 7 44 18 C 44 26 39 32 31 34 L 46 64 H 34 L 21 36 H 11 V 64 H 0 Z M 11 10 V 27 H 24 C 30 27 33 24 33 18 C 33 13 30 10 24 10 Z"/>
+  <path transform="translate(840.9,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 0 0 H 40 V 10 H 11 V 26 H 36 V 36 H 11 V 54 H 41 V 64 H 0 Z"/>
+  <path transform="translate(909.6,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 0 0 H 40 V 10 H 11 V 26 H 36 V 36 H 11 V 54 H 41 V 64 H 0 Z"/>
+  <path transform="translate(978.2,86.0) scale(1.320)" fill="#0D1F3C" fill-rule="evenodd" d="M 0 0 H 11 L 34.1 40 V 0 H 45 V 64 H 34 L 10.9 24 V 64 H 0 Z"/>
+  </g>
 </svg>

@@ -74,15 +74,30 @@ function roundedRectDistance(x, y, w, h, r) {
 function makeTray(size, color) {
   const rgba = Buffer.alloc(size * size * 4);
   const c = size / 2;
-  const radius = size * 0.40;
-  const thickness = Math.max(0.55, size * 0.038);
+  const winW = size * 0.84;
+  const winH = size * 0.74;
+  const winR = size * 0.14;
+  const paneW = size * 0.56;
+  const starR = size * 0.175;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const px = x + 0.5 - c;
       const py = y + 0.5 - c;
-      const d = snowflakeDistance(px, py, radius, thickness);
-      const alpha = Math.max(0, Math.min(1, 0.5 - d));
+      const outer = roundedRectDistance(px, py, winW, winH, winR);
+      const paneBot = winH * 0.5 - size * 0.11;
+      const waveY = -winH * 0.5 + size * 0.27 + Math.sin((px / (paneW * 0.5)) * 2.2) * (size * 0.045);
+      const pane = Math.max(waveY - py, py - paneBot, Math.abs(px) - paneW * 0.5);
+
+      // 4-point star inside pane
+      const sy = py - (waveY + paneBot) * 0.52;
+      const sx = Math.abs(px);
+      const syAbs = Math.abs(sy);
+      const starD = (Math.pow(sx / starR, 0.6) + Math.pow(syAbs / starR, 0.6) - 1) * (starR * 0.45);
+
+      const frameAlpha = Math.max(0, Math.min(1, 0.5 - outer)) * Math.max(0, Math.min(1, 0.5 + pane));
+      const starAlpha = Math.max(0, Math.min(1, 0.5 - starD));
+      const alpha = Math.max(frameAlpha, starAlpha);
       const i = (y * size + x) * 4;
       put(rgba, i, color[0], color[1], color[2], alpha * 255);
     }
@@ -192,6 +207,11 @@ const white = [255, 255, 255];
 fs.writeFileSync(path.join(assets, 'trayTemplate.png'), makeTray(22, black));
 fs.writeFileSync(path.join(assets, 'trayTemplate@2x.png'), makeTray(44, black));
 fs.writeFileSync(path.join(assets, 'tray.png'), makeTray(32, white));
-fs.writeFileSync(path.join(build, 'icon.png'), makeAppIcon(1024));
+const brandAppIcon = path.join(assets, 'brand', 'snowscreen-symbol-app-icon-1024.png');
+if (fs.existsSync(brandAppIcon)) {
+  fs.copyFileSync(brandAppIcon, path.join(build, 'icon.png'));
+} else {
+  fs.writeFileSync(path.join(build, 'icon.png'), makeAppIcon(1024));
+}
 
 console.log('icons written to assets/ and build/icon.png');
