@@ -95,8 +95,11 @@ function makeAppIcon(size) {
   const c = size / 2;
   const box = size * 0.92;
   const radius = size * 0.22;
-  const flakeRadius = size * 0.27;
-  const thickness = size * 0.026;
+  const winW = size * 0.60;
+  const winH = size * 0.48;
+  const winY = size * 0.04;
+  const flakeRadius = size * 0.135;
+  const thickness = Math.max(1.2, size * 0.019);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -104,29 +107,72 @@ function makeAppIcon(size) {
       const py = y + 0.5 - c;
       const bg = roundedRectDistance(px, py, box, box, radius);
       const bgA = Math.max(0, Math.min(1, 0.5 - bg));
+      if (bgA <= 0) continue;
 
-      // night-sky gradient, slightly lit from the top
+      // Deep winter navy gradient (#19345e -> #0b1528)
       const t = Math.max(0, Math.min(1, (y - size * 0.04) / (size * 0.92)));
-      const r = Math.round(24 + (94 - 24) * (1 - t) * 0.55);
-      const g = Math.round(56 + (140 - 56) * (1 - t) * 0.55);
-      const b = Math.round(112 + (210 - 112) * (1 - t) * 0.55);
+      let r = 25 - 14 * t;
+      let g = 52 - 31 * t;
+      let b = 94 - 54 * t;
 
-      const fd = snowflakeDistance(px, py, flakeRadius, thickness);
+      // Subtle inner rim highlight
+      const rim = Math.max(0, Math.min(1, 1 - Math.abs(bg + size * 0.012) / (size * 0.012))) * 0.14;
+      r += 255 * rim;
+      g += 255 * rim;
+      b += 255 * rim;
+
+      // Inner window frame
+      const winD = roundedRectDistance(px, py - winY, winW, winH, size * 0.09);
+      const winFill = Math.max(0, Math.min(1, 0.5 - winD));
+      const winBorder = Math.max(0, Math.min(1, 1 - Math.abs(winD) / (size * 0.018))) * 0.55;
+      if (winFill > 0) {
+        r = r * (1 - winFill * 0.55) + 12 * (winFill * 0.55);
+        g = g * (1 - winFill * 0.55) + 25 * (winFill * 0.55);
+        b = b * (1 - winFill * 0.55) + 48 * (winFill * 0.55);
+      }
+      if (winBorder > 0) {
+        r = r * (1 - winBorder) + 109 * winBorder;
+        g = g * (1 - winBorder) + 179 * winBorder;
+        b = b * (1 - winBorder) + 255 * winBorder;
+      }
+
+      // Sculpted snow cap with rounded ends draped along the top edge of the window
+      const capHalfW = winW * 0.55;
+      if (Math.abs(px) < capHalfW) {
+        const u = px / capHalfW;
+        const endRound = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, Math.abs(u) - 0.84) / 0.16, 2)));
+        const midY = winY - winH * 0.5 - size * 0.004;
+        const halfThickTop =
+          (size * 0.052 - Math.sin(u * 2.4) * size * 0.012 - u * u * size * 0.02) * endRound;
+        const halfThickBot =
+          (size * 0.052 + Math.cos(u * 5.2) * size * 0.024 + Math.sin(u * 9.0) * size * 0.014) * endRound;
+        const topWave = midY - Math.max(0, halfThickTop);
+        const botWave = midY + Math.max(0, halfThickBot);
+        const capD = Math.max(topWave - py, py - botWave, Math.abs(px) - capHalfW);
+        const capA = Math.max(0, Math.min(1, 0.5 - capD / (size * 0.008)));
+        if (capA > 0) {
+          const shade = Math.max(0, Math.min(1, (py - topWave) / Math.max(1, botWave - topWave)));
+          const cr = 255 - 52 * shade;
+          const cg = 255 - 24 * shade;
+          const cb = 255;
+          r = r * (1 - capA) + cr * capA;
+          g = g * (1 - capA) + cg * capA;
+          b = b * (1 - capA) + cb * capA;
+        }
+      }
+
+      // Crisp 6-arm snow crystal inside the window
+      const cyCrystal = winY + size * 0.085;
+      const fd = snowflakeDistance(px, py - cyCrystal, flakeRadius, thickness);
       const flakeA = Math.max(0, Math.min(1, 0.5 - fd));
-      const glow =
-        Math.max(0, Math.min(1, 1 - Math.sqrt(px * px + py * py) / (size * 0.5))) * 0.14;
+      if (flakeA > 0) {
+        r = r * (1 - flakeA) + 236 * flakeA;
+        g = g * (1 - flakeA) + 247 * flakeA;
+        b = b * (1 - flakeA) + 255 * flakeA;
+      }
 
       const i = (y * size + x) * 4;
-      // snow white over the gradient
-      const whiteMix = flakeA;
-      put(
-        rgba,
-        i,
-        r * (1 - whiteMix) + 255 * whiteMix,
-        g * (1 - whiteMix) + 255 * whiteMix,
-        b * (1 - whiteMix) + 255 * whiteMix + glow * 40,
-        bgA * 255
-      );
+      put(rgba, i, r, g, b, bgA * 255);
     }
   }
   return encodePNG(size, size, rgba);

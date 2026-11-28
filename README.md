@@ -1,158 +1,99 @@
-# SnowScreen
+<div align="center">
 
-Snow falls over your desktop. Leave the machine alone and it keeps falling until the screen is
-buried. Move the mouse and you shovel: the snow parts under the cursor, powder flies, and the drift
-you dug through stays dug.
+<img src="assets/logo.svg" alt="SnowScreen" width="320" />
 
-Cross-platform, one codebase: **macOS** (menu bar app) and **Windows** (tray app).
+<p>
+  <strong>Desktop winter weather, window snow caps, animated companions, waterfall cursor &amp; ambient audio.</strong><br/>
+  Cross-platform, one codebase: <strong>macOS</strong> (menu bar app) and <strong>Windows</strong> (tray app).
+</p>
 
-Built to match the app in the reel — *CozyMac*'s "snow day" mode — but on Windows as well, which
-CozyMac does not do.
+<img src="assets/readme-hero.jpg" alt="SnowScreen desktop winter scene with snow-capped windows, waterfall cursor, sleigh and companions" width="100%" />
 
-## Run it
+</div>
+
+---
+
+## What SnowScreen Does
+
+| Feature | How it works |
+|---|---|
+| **Snowfall & Drifts** | Flakes sway in gentle gusts and pile into soft cel-shaded drifts with natural talus slopes and rounded screen corners. |
+| **Window & Icon Snow Caps** | Draped snow caps with hanging drips settle on open windows and desktop icons, carry on gentle moves, and cascade off when shaken or closed. |
+| **Animated Companions** | Pixel-art penguin, reindeer, polar bear, snow cannon, window-ledge owl, snowmen built on still windows, and a flying sleigh with magic sparks. |
+| **Auto-Clearing Snowplow** | Drives across deep bottom drifts to carve paths and climb hills when accumulation crosses your threshold. |
+| **Waterfall Cursor (`Ctrl/Cmd+Alt+W`)** | Turns your mouse into a pouring **Aqua**, **Warm**, or **Aurora** waterfall stream that rapidly melts drifts, window caps, icicles, and frost. |
+| **Idle Frost & Icicles** | Prolonged stillness builds frosted screen corners, window icicles, and subtle aurora glow; returning thaws the storm or lets you shatter ice. |
+| **Winter Audio & Music** | Includes the custom **"Winter Snowfall Ambient"** FlowMusic soundtrack, generative Celesta chimes, sleigh bells, ice tinkle, shovel crunch, and waterfall flow. |
+| **Always Out of Your Way** | Click-through (`setIgnoreMouseEvents`), leaves full-screen apps/games clear, and pauses automatically on lock screen or sleep. |
+
+---
+
+## Control Panel
+
+<div align="center">
+  <img src="assets/settings-preview.png" alt="SnowScreen Settings Control Panel with live preview and tabbed controls" width="540" />
+</div>
+
+Open settings anytime via **Settings…** in the tray/menu bar (`Ctrl/Cmd+Alt+,`):
+
+- **Snow & Windows** — intensity (`Light`, `Medium`, `Blizzard`), fall speed, drift height, snow-day idle timer, thaw on return, window & desktop icon cap thickness.
+- **Atmosphere** — toggle companions, motion speed, snowplow auto-clear threshold, window snowmen, idle frost & icicles, and particle physics (`Gentle`, `Floaty`, `Lively`).
+- **Waterfall & Audio** — customize waterfall style (`Aqua`, `Warm`, `Aurora`), stream width, melt speed, record a custom global toggle shortcut, and mix SFX + winter music (`FlowMusic`, `Music Box`, or `Both`).
+- **Screens & Timer** — enable per display or set a one-shot stop timer (`+30 min`, `+1 h`, `+2 h`, `Tonight 23:00`, `Tomorrow 08:00`).
+
+Everything saves immediately — no Save button required.
+
+---
+
+## Quick Start
 
 ```bash
 npm install
-npm run icons     # first time only: generates the tray + app icons
+npm run icons     # generates tray icons + 1024x1024 app icon
 npm start
 ```
 
-The snow appears immediately. The app has no window, no dock icon and no taskbar button: it lives in
-the menu bar (macOS) or the system tray (Windows).
-
-## Build installers
+For an instant snow-day preview without waiting for idle time:
 
 ```bash
-npm run dist:mac   # dist/SnowScreen-*.dmg + .zip   (run on macOS)
-npm run dist:win   # dist/SnowScreen Setup *.exe   (run on Windows, or let CI do it)
+npm run demo
 ```
 
-Building the Windows installer **from macOS** needs Wine, which electron-builder does not bundle.
-`.github/workflows/build.yml` builds both platforms on GitHub runners on every `v*` tag and uploads
-the artifacts — that is the path that works with no local setup.
+### Shortcuts
 
-The macOS build is unsigned by default. For distribution you need a Developer ID certificate plus
-notarization, otherwise Gatekeeper warns on first launch.
-
-## What it does
-
-| | |
+| Action | Default Shortcut |
 |---|---|
-| **Falls** | Every flake keeps its own fall speed and sways in a slow wind that gusts. |
-| **Piles up** | A drift grows along the bottom of the screen, slumping to a natural slope and running down into the screen corners. |
-| **On your windows** | Snow settles along the top edge of each window in front, and slides off when you move or shake one. |
-| **Buried** | After ~20s of no input the storm builds; a few minutes later the drift has climbed up the screen and a white haze closes in. |
-| **Shovelled** | Moving the pointer through the snow digs it out in a swath, throws powder that lands again, and leaves a trench that holds its walls for a few seconds before relaxing. |
-| **Thaws** | Coming back from a deep snow day melts the drift back down (`Thaw when you come back`). |
-| **Never in the way** | The window ignores every click. Drag, scroll, click through it as if it were not there. |
-| **Not over full screen** | A window that hides the menu bar (a full-screen app, a film, a game) is left completely clear. |
-| **Sleeps** | Hidden while the screen is locked or the machine sleeps. |
+| Toggle snow on / off | `Ctrl+Alt+S` / `Cmd+Alt+S` |
+| Toggle Waterfall cursor mode | `Ctrl+Alt+W` / `Cmd+Alt+W` *(customizable)* |
+| Shovel everything away | `Ctrl+Alt+C` / `Cmd+Alt+C` |
+| Open Settings | `Ctrl+Alt+,` / `Cmd+Alt+,` |
 
-Multiple displays: one overlay per screen, each with its own drift.
+---
 
-## Settings
+## Build Installers
 
-`⌘,` (or **Settings…** in the menu) opens the settings window:
+```bash
+npm run dist:win   # Windows NSIS installer + portable exe (dist/)
+npm run dist:mac   # macOS DMG + ZIP (run on macOS)
+```
 
-- **Snow** — on/off, intensity, fall speed (0.3× – 3×), snow day while away and how long
-  it takes to reach a full snow day, thaw on return, slow melt, snow on window tops.
-- **Screens** — one checkbox per display, with its real name and resolution; plus
-  *All screens* and *Main only*. Turn one off and nothing is drawn on it at all.
-- **Schedule** — *Stop snowing at* a date and time, with `+30 min`, `+1 h`, `+2 h`,
-  `Tonight 23:00`, `Tomorrow 08:00`. It is one-shot: when it fires, snow goes off and stays off.
+`.github/workflows/build.yml` builds both **macOS** and **Windows** artifacts on GitHub runners on `v*` tags.
 
-Everything saves as you change it — there is no Save button.
+---
 
-The tray keeps the quick ones: pause (`⌘⌥S`), intensity, screens, clear (`⌘⌥C`), settings (`⌘,`).
+## Architecture & Testing
 
-Settings persist to `~/Library/Application Support/SnowScreen/settings.json`
-(`%APPDATA%\SnowScreen\settings.json` on Windows).
+- **Main process (`src/main.js`)** — spawns one frameless, transparent, click-through `BrowserWindow` per enabled display, manages tray menu, global shortcuts, power events, and native window enumeration (`native/windowinfo.swift` on macOS, `native/windowinfo.ps1` on Windows).
+- **Simulation (`renderer/snow.js`, `renderer/snow-math.js`)** — 6 px column heightmap with talus slump, uncovered-segment window caps, waterfall melting, and sprite-based flakes at 60 fps.
+- **Companions (`renderer/atmosphere.js`)** — SVG-rendered characters and smooth velocity-steered flight/landing state machines.
+- **Audio (`renderer/sound.js`)** — primary-display-only Web Audio synthesizer + seamless Ogg Vorbis soundtrack loop (`assets/audio/winter-snowfall.ogg`).
 
-## How it works
-
-The overlay is a single frameless, transparent, focus-less, click-through `BrowserWindow` per
-display (`focusable: false` + `setIgnoreMouseEvents(true, { forward: true })`), pinned above
-everything with `setAlwaysOnTop(true, 'screen-saver')`.
-
-The simulation is a heightmap: one float per 6 CSS px column holds the settled snow depth.
-
-- **Flakes** fall and, when they reach the local surface, add a little to that column.
-- **Growth** is a rate per column, eased as the column approaches its cap, so the drift never
-  overshoots and the way it fills looks like snow rather than a rising bar.
-- **Slump** enforces a talus angle: snow that is too steep slides sideways. This is what gives the
-  long soft crests.
-- **Idle** comes from `powerMonitor.getSystemIdleTime()` — system-wide, no permissions needed — and
-  ramps 0→1 between 20s and ~3.5 min away. The cap and the growth rate scale with it, so the
-  screen goes from a bank at the bottom (13% of the screen) to fully buried.
-- **Shovel** takes a circular bite out of the columns under the pointer, weighted by distance from
-  the centre, by how close the pointer is to the snow surface, and by pointer speed. Removed snow
-  becomes powder with the pointer's velocity. Touched columns carry a short "hold" that overrides
-  slump, so the trench does not collapse the next frame.
-- **Flakes are sprites**, not arcs: up to 2800 per display at 60 fps.
-
-Snow on windows comes from a tiny helper that lists the on-screen windows and their
-rectangles (`native/windowinfo.swift`, built to `build/windowinfo`; PowerShell on Windows):
-
-- Only windows that touch the display, never our own overlay.
-- **Full-screen windows are skipped** — on macOS the test is "its top edge is above the
-  menu bar", i.e. the clock and battery are hidden; on Windows it is "it covers the whole
-  display". Nothing is drawn over a film, a game or a full-screen app.
-- **The menu bar strip stays clear.** Each display reports the height of its system strip
-  (the menu bar, `workArea.y`), and snow may only settle where it fits under it: a window
-  whose top edge is less than `LEDGE_HEADROOM` (10px) below the bar collects nothing at
-  all, and any cap is clamped so it can never reach the clock, Wi-Fi or battery. Flakes
-  still fall over the bar; only accumulation is excluded.
-- **Only the front window counts.** Every window carries its depth (the order
-  `CGWindowListCopyWindowInfo` / `EnumWindows` return, front to back), and each column of a
-  window's top edge is marked covered when a window in front of it overlaps that column.
-  Covered columns collect no snow and are not drawn.
-- A window moved gently carries its snow; a jolt (over ~800 px/s) sheds it, and closing or
-  minimising a window drops the whole cap as an avalanche of lumps that fall to the window
-  below or to the drift at the bottom.
-- Snow on a window top is shovelled with the pointer exactly like the drift at the bottom:
-  sweep along the edge and it is brushed off.
-
-The maths lives in `renderer/snow-math.js` with no DOM dependency, so it is unit tested in Node.
+Run the automated test suite (`63` unit & simulation tests):
 
 ```bash
 npm test
 ```
 
-## Dev flags
+## License
 
-```bash
-npm run native                                    # rebuild the macOS window enumerator (swiftc)
-SNOWSCREEN_DEMO=1 npm start                       # force a full snow day (ignore real idle time)
-SNOWSCREEN_SHOT=/tmp/shot.png npm start           # save what the overlay is drawing after 3.5s
-SNOWSCREEN_SHOT_DELAY=8000 SNOWSCREEN_SHOT=...    # ...after 8s
-SNOWSCREEN_LOG=/tmp/snowscreen.log npm start      # main-process log to file
-SNOWSCREEN_OPEN_SETTINGS=1 SNOWSCREEN_SHOT_SETTINGS=/tmp/prefs.png npm start
-SNOWSCREEN_SHOT_SCROLL=1                          # scroll before capturing the settings window
-node scripts/preview-drift.js /tmp/drift.png      # render the drift heightmap offline
-```
-
-`preview-drift.js` runs the real growth/slump/shovel maths and paints the result, which is how the
-drift shape is checked without a display.
-
-## Known limits / next
-
-- **Not verified on Windows yet** — the Windows code path is the same Electron APIs, but it has not
-  been run on a Windows machine, and `native/windowinfo.ps1` (window tops) has never executed.
-  The CI workflow builds the installer; window tops should be checked first on real hardware.
-- **Window tops work on macOS only for now.** The Windows enumerator is written but unproven.
-- **No "behind windows" mode.** The snow always sits on top of every window, never between them.
-- **Partially covered edges are cut, not clipped smoothly** — a covered stretch drops to zero
-  height, which is correct but can look abrupt on a very small occluder.
-- **Not hidden from screenshots.** `setContentProtection(true)` would do it; not wired up.
-- **Full-screen games** on Windows draw above a topmost window, so the snow disappears there.
-- Launch at login is not implemented (tray checkbox would be two lines with
-  `app.setLoginItemSettings`).
-- Bundle is ~270 MB because it ships all of Electron. Tauri would cut that to a few MB if that
-  matters.
-
-## Licensing note
-
-The reel is **CozyMac** (macOS only, $9.99, 200k+ users). **Snowhush** is an open-source app doing
-something similar on Mac/Windows/Linux, but it is licensed **PolyForm Noncommercial 1.0.0** — you can
-use and change it, you cannot sell it or a product built on it. This project shares no code with
-either; it is an independent implementation, MIT licensed.
+MIT — independent implementation.

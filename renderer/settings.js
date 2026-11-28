@@ -65,6 +65,11 @@ function keyEventToAccelerator(e) {
 
 function renderSnow() {
   $('enabled').checked = state.enabled;
+  const pill = $('powerLabel');
+  if (pill) {
+    pill.textContent = state.enabled ? 'Active' : 'Paused';
+    pill.classList.toggle('on', state.enabled);
+  }
   $('waterfallMode').checked = state.waterfallMode;
   $('snowDay').checked = state.snowDay;
   $('thawOnReturn').checked = state.thawOnReturn;
@@ -462,10 +467,143 @@ window.snowscreen.onDisplaysChanged((next) => {
   renderDisplays();
 });
 
+/* --------------------------------------------------------------------- tabs */
+
+const navTabs = $('navTabs');
+if (navTabs) {
+  navTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-tab]');
+    if (!btn) return;
+    const target = btn.dataset.tab;
+    for (const b of navTabs.querySelectorAll('button[data-tab]')) {
+      b.classList.toggle('active', b.dataset.tab === target);
+    }
+    for (const p of document.querySelectorAll('.tab-panel[data-panel]')) {
+      p.classList.toggle('active', p.dataset.panel === target);
+    }
+  });
+}
+
+/* ------------------------------------------------------------- live preview */
+
+const previewCanvas = $('scenePreview');
+const pctx = previewCanvas ? previewCanvas.getContext('2d') : null;
+const previewFlakes = Array.from({ length: 42 }, (_, i) => ({
+  x: ((i * 73) % 540),
+  y: ((i * 37) % 84),
+  r: 1 + (i % 3) * 0.65,
+  s: 0.7 + (i % 4) * 0.25,
+}));
+let previewPrev = 0;
+
+function drawScenePreview(ts) {
+  if (!pctx) return;
+  if (!previewPrev) previewPrev = ts;
+  const dt = Math.min(0.05, Math.max(0, (ts - previewPrev) / 1000));
+  previewPrev = ts;
+  const W = previewCanvas.width;
+  const H = previewCanvas.height;
+
+  // Quiet winter sky backdrop
+  const bg = pctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0a1526');
+  bg.addColorStop(1, '#0d1c33');
+  pctx.fillStyle = bg;
+  pctx.fillRect(0, 0, W, H);
+
+  if (!state.enabled) {
+    pctx.fillStyle = 'rgba(132, 153, 184, 0.75)';
+    pctx.font = '12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+    pctx.textAlign = 'center';
+    pctx.fillText('SnowScreen is paused — flip the switch above to resume', W / 2, H / 2 + 4);
+    requestAnimationFrame(drawScenePreview);
+    return;
+  }
+
+  const speed = state.fallSpeed || 1;
+  const count = state.intensity === 'blizzard' ? 42 : state.intensity === 'light' ? 16 : 28;
+  pctx.fillStyle = 'rgba(236, 246, 255, 0.85)';
+  for (let i = 0; i < count; i++) {
+    const f = previewFlakes[i];
+    f.y += (24 * f.s * speed) * dt;
+    f.x += Math.sin(ts * 0.002 + i) * 10 * dt;
+    if (f.y > H) {
+      f.y = -3;
+      f.x = (f.x + 137) % W;
+    }
+    pctx.beginPath();
+    pctx.arc((f.x + W) % W, f.y, f.r, 0, Math.PI * 2);
+    pctx.fill();
+  }
+
+  // Mini floating window + snow cap
+  const wx = 195;
+  const wy = 28;
+  const ww = 150;
+  const wh = 44;
+  pctx.fillStyle = '#121f36';
+  pctx.strokeStyle = 'rgba(104, 181, 255, 0.3)';
+  pctx.lineWidth = 1;
+  pctx.beginPath();
+  pctx.roundRect(wx, wy, ww, wh, 6);
+  pctx.fill();
+  pctx.stroke();
+
+  if (state.windowSnow) {
+    const capH = 4 + (state.windowAmount / 100) * 4;
+    pctx.fillStyle = '#e7f4ff';
+    pctx.beginPath();
+    pctx.moveTo(wx - 2, wy + 2);
+    pctx.quadraticCurveTo(wx + ww * 0.25, wy - capH, wx + ww * 0.5, wy - capH * 0.7);
+    pctx.quadraticCurveTo(wx + ww * 0.75, wy - capH * 1.1, wx + ww + 2, wy + 2);
+    pctx.quadraticCurveTo(wx + ww * 0.72, wy + capH * 0.7, wx + ww * 0.5, wy + 2);
+    pctx.quadraticCurveTo(wx + ww * 0.28, wy + capH * 0.9, wx - 2, wy + 2);
+    pctx.fill();
+  }
+
+  // Bottom snow drift curve
+  const driftH = 8 + (state.driftAmount / 100) * 14;
+  const dGrad = pctx.createLinearGradient(0, H - driftH, 0, H);
+  dGrad.addColorStop(0, '#ffffff');
+  dGrad.addColorStop(1, '#b8ddf9');
+  pctx.fillStyle = dGrad;
+  pctx.beginPath();
+  pctx.moveTo(0, H);
+  pctx.lineTo(0, H - driftH * 0.45);
+  pctx.quadraticCurveTo(W * 0.25, H - driftH * 1.15, W * 0.52, H - driftH * 0.75);
+  pctx.quadraticCurveTo(W * 0.78, H - driftH * 0.4, W, H - driftH * 0.95);
+  pctx.lineTo(W, H);
+  pctx.closePath();
+  pctx.fill();
+
+  // Mini waterfall stream preview when waterfallMode is on
+  if (state.waterfallMode) {
+    const wfColor =
+      state.waterfallStyle === 'warm'
+        ? 'rgba(255, 224, 138, 0.75)'
+        : state.waterfallStyle === 'aurora'
+        ? 'rgba(114, 239, 221, 0.75)'
+        : 'rgba(128, 226, 255, 0.78)';
+    const cx = 420;
+    const sw = Math.max(10, (state.waterfallWidth || 90) * 0.22);
+    pctx.fillStyle = wfColor;
+    pctx.beginPath();
+    pctx.moveTo(cx - sw * 0.35, 14);
+    pctx.lineTo(cx - sw * 0.8, H - driftH * 0.4);
+    pctx.lineTo(cx + sw * 0.8, H - driftH * 0.4);
+    pctx.lineTo(cx + sw * 0.35, 14);
+    pctx.closePath();
+    pctx.fill();
+  }
+
+  requestAnimationFrame(drawScenePreview);
+}
+
 /* --------------------------------------------------------------------- init */
 
 if (navigator.userAgent.includes('Mac')) document.body.classList.add('mac');
 setInterval(renderStatus, 1000);
+if (pctx) drawScenePreview(0);
 
 (async () => {
   const [loaded, screens] = await Promise.all([
@@ -475,4 +613,5 @@ setInterval(renderStatus, 1000);
   state = M.normalize(loaded);
   displays = Array.isArray(screens) ? screens : [];
   render();
+  if (pctx) drawScenePreview(performance.now());
 })();

@@ -651,10 +651,10 @@ function openSettings() {
   }
 
   settingsWin = new BrowserWindow({
-    width: 560,
-    height: 820,
-    minWidth: 480,
-    minHeight: 560,
+    width: 580,
+    height: 700,
+    minWidth: 500,
+    minHeight: 580,
     show: false,
     title: 'SnowScreen Settings',
     backgroundColor: '#0b1220',

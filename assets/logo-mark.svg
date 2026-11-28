@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#19345e"/>
+      <stop offset="100%" stop-color="#0b1528"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="32" y1="13" x2="32" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#c4e3ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <!-- Window frame -->
+  <rect x="13" y="18" width="38" height="31" rx="6" fill="#0d1b32" stroke="#6db3ff" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- Snow cap draped across the window top edge -->
+  <path d="M11 20 C11 15 15 13 21 13 C26 13 28 15 32 14.5 C36 14 39 12.5 44 13 C49 13.5 53 15.5 53 20 C53 22.8 50.8 24.5 48.5 23.2 C46.4 22 45 25.5 42.5 25.5 C40 25.5 39 22.2 36.2 22.2 C33.5 22.2 32.2 26.8 29.2 26.8 C26.2 26.8 25.2 22.5 22.2 22.5 C19.5 22.5 18.2 24.8 15.6 24.5 C13 24.2 11 22.8 11 20 Z" fill="url(#cap)"/>
+  <!-- Crisp 6-arm snow crystal inside window -->
+  <g stroke="#e8f4ff" stroke-width="2.1" stroke-linecap="round">
+    <line x1="32" y1="29.5" x2="32" y2="43.5"/>
+    <line x1="25.9" y1="33" x2="38.1" y2="40"/>
+    <line x1="38.1" y1="33" x2="25.9" y2="40"/>
+    <circle cx="32" cy="36.5" r="2.1" fill="#7cc4ff" stroke="none"/>
+  </g>
+</svg>
