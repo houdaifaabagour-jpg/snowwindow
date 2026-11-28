@@ -288,6 +288,44 @@ button:disabled {
   border-color: #2f4463;
 }
 
+.shortcut-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.shortcut-btn,
+.shortcut-input {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.shortcut-btn {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.shortcut-btn.recording {
+  border-color: var(--accent);
+  color: #cfe6ff;
+  background: var(--accent-soft);
+}
+
+.shortcut-input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.shortcut-input.invalid {
+  border-color: #ff6b6b;
+}
+
 /* ---------------------------------------------------------------- displays */
 
 .displays {

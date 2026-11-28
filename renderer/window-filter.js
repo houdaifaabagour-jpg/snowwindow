@@ -38,17 +38,25 @@
       const x = w.x - bounds.x;
       const y = w.y - bounds.y;
 
-      if (y < menuBarInset) continue; // covers the menu bar → full screen
-      if (w.w >= bounds.width - 2 && w.h >= bounds.height - 2) continue; // edge to edge
+      if (y < menuBarInset) {
+        if (w.w >= bounds.width - 2 && w.h >= bounds.height - 2) break; // full-screen occludes behind
+        continue; // covers the menu bar → full screen
+      }
+      if (w.w >= bounds.width - 2 && w.h >= bounds.height - 2) {
+        if (x <= 2 && y <= 2) break; // edge-to-edge window hides everything behind it
+        continue;
+      }
 
-      out.push({
+      const item = {
         id: w.id,
         z: Number.isFinite(w.z) ? w.z : out.length,
         x,
         y,
         w: w.w,
         h: w.h,
-      });
+      };
+      if (w.kind) item.kind = w.kind;
+      out.push(item);
     }
 
     return out;

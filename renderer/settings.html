@@ -17,7 +17,7 @@
 
     <main>
       <section>
-        <h2>Snow</h2>
+        <h2>Snow &amp; Drift</h2>
 
         <div class="row">
           <div class="label">
@@ -39,6 +39,11 @@
         <div class="row col">
           <div class="label"><b>Fall speed</b><em id="speedValue">1.0×</em></div>
           <input type="range" id="fallSpeed" min="0.3" max="3" step="0.1" />
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Bottom drift amount</b><em id="driftAmountValue">75%</em></div>
+          <input type="range" id="driftAmount" min="10" max="150" step="5" />
         </div>
 
         <div class="row">
@@ -63,13 +68,204 @@
           <div class="label"><b>Melt slowly</b><span>Never piles up</span></div>
           <label class="switch"><input type="checkbox" id="melt" /><span></span></label>
         </div>
+      </section>
+
+      <section>
+        <h2>Windows &amp; Icons</h2>
 
         <div class="row">
           <div class="label">
             <b>Snow on window tops</b>
-            <span>Settles on your open windows and slides off when you move one</span>
+            <span>Settles on open windows and cascades off when full</span>
           </div>
           <label class="switch"><input type="checkbox" id="windowSnow" /><span></span></label>
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Front window only</b>
+            <span>Ignore background windows completely</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="foregroundOnly" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Window snow amount</b><em id="windowAmountValue">100%</em></div>
+          <input type="range" id="windowAmount" min="10" max="150" step="5" />
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Snow on desktop icons</b>
+            <span>Light snow caps on desktop icons</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="iconSnow" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Icons covered</b><em id="iconCoverageValue">18%</em></div>
+          <input type="range" id="iconCoverage" min="0" max="100" step="2" />
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Icon snow amount</b><em id="iconAmountValue">40%</em></div>
+          <input type="range" id="iconAmount" min="10" max="150" step="5" />
+        </div>
+      </section>
+
+      <section>
+        <h2>Atmosphere &amp; Idle Signs</h2>
+
+        <div class="row">
+          <div class="label">
+            <b>Animated characters</b>
+            <span>Snowman, penguin, reindeer and snowplow</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="atmosphereEnabled" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Motion calmness / speed</b><em id="atmosphereSpeedValue">0.55×</em></div>
+          <input type="range" id="atmosphereSpeed" min="0.2" max="2.0" step="0.05" />
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Auto-clear with snowplow</b>
+            <span>Snowplow drives out to clear excess snow</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="plowAutoClear" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Plow trigger level</b><em id="plowThresholdValue">65%</em></div>
+          <input type="range" id="plowThreshold" min="20" max="100" step="5" />
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Build snowmen on still windows</b>
+            <span>Gradually builds a snowman on unmoved windows</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="windowSnowmen" /><span></span></label>
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Idle &amp; freeze indicators</b>
+            <span>Screen frost fade and icicles on stationary windows</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="idleSigns" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Frost &amp; freeze intensity</b><em id="freezeIntensityValue">70%</em></div>
+          <input type="range" id="freezeIntensity" min="0" max="150" step="5" />
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Extra particles &amp; shards</b>
+            <span>Shovel mist, sleigh magic sparks and shattering ice</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="particlesEnabled" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Particle physics</b></div>
+          <div class="segmented" id="particlePhysics">
+            <button type="button" data-value="gentle">Gentle</button>
+            <button type="button" data-value="floaty">Floaty</button>
+            <button type="button" data-value="lively">Lively</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Waterfall Cursor</h2>
+
+        <div class="row">
+          <div class="label">
+            <b>Waterfall cursor mode</b>
+            <span>Turns cursor into a fast snow &amp; ice melting stream</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="waterfallMode" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Cascade style</b></div>
+          <div class="segmented" id="waterfallStyle">
+            <button type="button" data-value="aqua">Aqua</button>
+            <button type="button" data-value="warm">Warm</button>
+            <button type="button" data-value="aurora">Aurora</button>
+          </div>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Stream width</b><em id="waterfallWidthValue">90 px</em></div>
+          <input type="range" id="waterfallWidth" min="35" max="220" step="5" />
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Melt speed</b><em id="waterfallPowerValue">2.5×</em></div>
+          <input type="range" id="waterfallPower" min="1" max="5" step="0.5" />
+        </div>
+
+        <div class="row col">
+          <div class="label">
+            <b>Global toggle shortcut</b>
+            <em id="waterfallShortcutDisplay">Ctrl+Alt+W</em>
+          </div>
+          <div class="shortcut-row">
+            <button type="button" class="shortcut-btn" id="recordWaterfallShortcut">Press keys to record…</button>
+            <input type="text" class="shortcut-input" id="waterfallShortcutInput" placeholder="e.g. CommandOrControl+Alt+W" spellcheck="false" />
+          </div>
+          <div class="chips" id="waterfallPresets">
+            <button type="button" data-shortcut="CommandOrControl+Alt+W">Ctrl/Cmd+Alt+W</button>
+            <button type="button" data-shortcut="CommandOrControl+Shift+W">Ctrl/Cmd+Shift+W</button>
+            <button type="button" data-shortcut="Alt+W">Alt+W</button>
+            <button type="button" data-shortcut="F8">F8</button>
+            <button type="button" data-shortcut="">Disable</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Sound &amp; Winter Music</h2>
+
+        <div class="row">
+          <div class="label">
+            <b>Interactive sound effects</b>
+            <span>Sleigh bells, ice shatter tinkle and soft snow crunch</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="soundEnabled" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>SFX volume</b><em id="sfxVolumeValue">55%</em></div>
+          <input type="range" id="sfxVolume" min="0" max="100" step="5" />
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <b>Winter music box &amp; breeze</b>
+            <span>Gentle generative chimes and soft wind ambience</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="musicEnabled" /><span></span></label>
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Music volume</b><em id="musicVolumeValue">30%</em></div>
+          <input type="range" id="musicVolume" min="0" max="100" step="5" />
+        </div>
+
+        <div class="row col">
+          <div class="label"><b>Music source</b></div>
+          <div class="segmented" id="musicStyle">
+            <button type="button" data-value="flowmusic">FlowMusic</button>
+            <button type="button" data-value="musicbox">Music Box</button>
+            <button type="button" data-value="both">Both</button>
+          </div>
         </div>
       </section>
 

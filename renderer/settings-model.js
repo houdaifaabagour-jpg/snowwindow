@@ -10,6 +10,12 @@
   else root.SettingsModel = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const INTENSITIES = ['light', 'medium', 'blizzard'];
+  const PARTICLE_STYLES = ['gentle', 'floaty', 'lively'];
+  const MUSIC_STYLES = ['flowmusic', 'musicbox', 'both'];
+  const WATERFALL_STYLES = ['aqua', 'warm', 'aurora'];
+  const DEFAULT_WATERFALL_SHORTCUT = 'CommandOrControl+Alt+W';
+  const ACCELERATOR_RE =
+    /^((CommandOrControl|CmdOrCtrl|Command|Cmd|Control|Ctrl|Alt|Option|AltGr|Shift|Super|Meta)\+)*([A-Za-z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Backspace|Delete|Insert|Return|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown|Plus|Minus|,|\.)$/i;
   const SPEED_MIN = 0.3;
   const SPEED_MAX = 3;
   const GROW_MIN_SEC = 60;
@@ -23,6 +29,31 @@
     thawOnReturn: true, // melt the deep drift back down when you come back
     melt: false, // always melt slowly
     windowSnow: true, // snow settles on top of other apps' windows
+    foregroundOnly: false, // only put snow on the frontmost window
+    windowAmount: 100, // % (10 – 150) snow thickness on windows
+    iconSnow: true, // snow settles lightly on desktop icons
+    iconCoverage: 18, // % (0 – 100) of desktop icons that collect snow
+    iconAmount: 40, // % (10 – 150) snow thickness on desktop icons
+    driftAmount: 75, // % (10 – 150) bottom drift height multiplier
+    atmosphereEnabled: true, // snowman, penguin, reindeer, snowplow
+    atmosphereSpeed: 0.55, // 0.2 – 2.0 movement calmness multiplier
+    plowAutoClear: true, // snowplow drives out to clear excess bottom snow
+    plowThreshold: 65, // % (20 – 100) drift fullness that triggers the snowplow
+    windowSnowmen: true, // gradually build snowmen on stationary windows
+    idleSigns: true, // screen frost fade & stationary window freezing
+    freezeIntensity: 70, // % (0 – 150) intensity of frost fade & window freezing
+    particlesEnabled: true, // extra shovel mist, cannon snowballs, magic sparks & ice shards
+    particlePhysics: 'floaty', // 'gentle' | 'floaty' | 'lively'
+    soundEnabled: true, // sleigh bells, snow crunch & ice tinkle SFX
+    sfxVolume: 55, // % (0 – 100)
+    musicEnabled: true, // gentle winter music & breeze
+    musicVolume: 30, // % (0 – 100)
+    musicStyle: 'flowmusic', // 'flowmusic' | 'musicbox' | 'both'
+    waterfallMode: false, // turn mouse cursor into fast ice-melting waterfall
+    waterfallWidth: 90, // px (35 – 220) width of waterfall stream
+    waterfallPower: 2.5, // 1.0 – 5.0 melt speed multiplier
+    waterfallStyle: 'aqua', // 'aqua' | 'warm' | 'aurora'
+    waterfallShortcut: DEFAULT_WATERFALL_SHORTCUT, // global toggle shortcut
     idleDelaySec: 20, // grace period before "away" starts
     growSeconds: 210, // away time to reach a full snow day
     displayMode: 'all', // 'all' | 'selected'
@@ -32,6 +63,10 @@
 
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+  function isValidShortcut(value) {
+    return typeof value === 'string' && value.length <= 64 && ACCELERATOR_RE.test(value.trim());
+  }
 
   function normalize(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
@@ -46,6 +81,59 @@
     out.thawOnReturn = src.thawOnReturn !== false;
     out.melt = src.melt === true;
     out.windowSnow = src.windowSnow !== false;
+    out.foregroundOnly = src.foregroundOnly === true;
+    out.windowAmount = isNum(src.windowAmount)
+      ? clamp(Math.round(src.windowAmount), 10, 150)
+      : DEFAULTS.windowAmount;
+    out.iconSnow = src.iconSnow !== false;
+    out.iconCoverage = isNum(src.iconCoverage)
+      ? clamp(Math.round(src.iconCoverage), 0, 100)
+      : DEFAULTS.iconCoverage;
+    out.iconAmount = isNum(src.iconAmount)
+      ? clamp(Math.round(src.iconAmount), 10, 150)
+      : DEFAULTS.iconAmount;
+    out.driftAmount = isNum(src.driftAmount)
+      ? clamp(Math.round(src.driftAmount), 10, 150)
+      : DEFAULTS.driftAmount;
+    out.atmosphereEnabled = src.atmosphereEnabled !== false;
+    out.atmosphereSpeed = isNum(src.atmosphereSpeed)
+      ? Math.round(clamp(src.atmosphereSpeed, 0.2, 2.0) * 20) / 20
+      : DEFAULTS.atmosphereSpeed;
+    out.plowAutoClear = src.plowAutoClear !== false;
+    out.plowThreshold = isNum(src.plowThreshold)
+      ? clamp(Math.round(src.plowThreshold), 20, 100)
+      : DEFAULTS.plowThreshold;
+    out.windowSnowmen = src.windowSnowmen !== false;
+    out.idleSigns = src.idleSigns !== false;
+    out.freezeIntensity = isNum(src.freezeIntensity)
+      ? clamp(Math.round(src.freezeIntensity), 0, 150)
+      : DEFAULTS.freezeIntensity;
+    out.particlesEnabled = src.particlesEnabled !== false;
+    out.particlePhysics = PARTICLE_STYLES.includes(src.particlePhysics)
+      ? src.particlePhysics
+      : DEFAULTS.particlePhysics;
+    out.soundEnabled = src.soundEnabled !== false;
+    out.sfxVolume = isNum(src.sfxVolume) ? clamp(Math.round(src.sfxVolume), 0, 100) : DEFAULTS.sfxVolume;
+    out.musicEnabled = src.musicEnabled !== false;
+    out.musicVolume = isNum(src.musicVolume) ? clamp(Math.round(src.musicVolume), 0, 100) : DEFAULTS.musicVolume;
+    out.musicStyle = MUSIC_STYLES.includes(src.musicStyle) ? src.musicStyle : DEFAULTS.musicStyle;
+    out.waterfallMode = src.waterfallMode === true;
+    out.waterfallWidth = isNum(src.waterfallWidth)
+      ? clamp(Math.round(src.waterfallWidth), 35, 220)
+      : DEFAULTS.waterfallWidth;
+    out.waterfallPower = isNum(src.waterfallPower)
+      ? Math.round(clamp(src.waterfallPower, 1, 5) * 2) / 2
+      : DEFAULTS.waterfallPower;
+    out.waterfallStyle = WATERFALL_STYLES.includes(src.waterfallStyle)
+      ? src.waterfallStyle
+      : DEFAULTS.waterfallStyle;
+    if (src.waterfallShortcut === '') {
+      out.waterfallShortcut = '';
+    } else if (isValidShortcut(src.waterfallShortcut)) {
+      out.waterfallShortcut = src.waterfallShortcut.trim();
+    } else {
+      out.waterfallShortcut = DEFAULTS.waterfallShortcut;
+    }
     out.idleDelaySec = isNum(src.idleDelaySec)
       ? clamp(Math.round(src.idleDelaySec), 5, 600)
       : DEFAULTS.idleDelaySec;
@@ -163,6 +251,10 @@
   return {
     DEFAULTS,
     INTENSITIES,
+    PARTICLE_STYLES,
+    MUSIC_STYLES,
+    WATERFALL_STYLES,
+    isValidShortcut,
     SPEED_MIN,
     SPEED_MAX,
     GROW_MIN_SEC,

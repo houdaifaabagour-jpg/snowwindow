@@ -31,6 +31,10 @@ jobs:
       - name: Generate icons
         run: npm run icons
 
+      - name: Build macOS native helper
+        if: matrix.os == 'macos-latest'
+        run: npm run native
+
       - name: Build
         run: npx electron-builder --${{ matrix.target }} --publish never
         env:

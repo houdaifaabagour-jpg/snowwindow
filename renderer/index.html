@@ -4,14 +4,17 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' file:"
     />
     <title>SnowScreen</title>
     <link rel="stylesheet" href="snow.css" />
   </head>
   <body>
     <canvas id="snow"></canvas>
+    <div id="atmosphere" aria-hidden="true"></div>
     <script src="snow-math.js"></script>
+    <script src="sound.js"></script>
+    <script src="atmosphere.js"></script>
     <script src="snow.js"></script>
   </body>
 </html>

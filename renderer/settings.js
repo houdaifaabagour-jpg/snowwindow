@@ -34,27 +34,127 @@ function setValue(el, value) {
 
 /* ------------------------------------------------------------------ render */
 
+function formatShortcut(acc) {
+  if (!acc) return 'Off';
+  const isMac = navigator.userAgent.includes('Mac');
+  return acc
+    .replace(/CommandOrControl|CmdOrCtrl/gi, isMac ? 'Cmd' : 'Ctrl')
+    .replace(/Command/gi, 'Cmd')
+    .replace(/Control/gi, 'Ctrl');
+}
+
+function keyEventToAccelerator(e) {
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null;
+  const parts = [];
+  if (e.ctrlKey || e.metaKey) parts.push('CommandOrControl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+
+  let key = e.key;
+  if (key === ' ') key = 'Space';
+  else if (key === ',') key = ',';
+  else if (key === '.') key = '.';
+  else if (key === '+') key = 'Plus';
+  else if (key === '-') key = 'Minus';
+  else if (key.startsWith('Arrow')) key = key.slice(5);
+  else if (key.length === 1) key = key.toUpperCase();
+
+  const acc = [...parts, key].join('+');
+  return M.isValidShortcut(acc) ? acc : null;
+}
+
 function renderSnow() {
   $('enabled').checked = state.enabled;
+  $('waterfallMode').checked = state.waterfallMode;
   $('snowDay').checked = state.snowDay;
   $('thawOnReturn').checked = state.thawOnReturn;
   $('melt').checked = state.melt;
   $('windowSnow').checked = state.windowSnow;
+  $('foregroundOnly').checked = state.foregroundOnly;
+  $('iconSnow').checked = state.iconSnow;
+  $('atmosphereEnabled').checked = state.atmosphereEnabled;
+  $('plowAutoClear').checked = state.plowAutoClear;
+  $('windowSnowmen').checked = state.windowSnowmen;
+  $('idleSigns').checked = state.idleSigns;
+  $('particlesEnabled').checked = state.particlesEnabled;
+  $('soundEnabled').checked = state.soundEnabled;
+  $('musicEnabled').checked = state.musicEnabled;
 
   for (const button of $('intensity').querySelectorAll('button')) {
     button.classList.toggle('active', button.dataset.value === state.intensity);
   }
 
+  for (const button of $('particlePhysics').querySelectorAll('button')) {
+    button.classList.toggle('active', button.dataset.value === state.particlePhysics);
+    button.disabled = !state.particlesEnabled;
+  }
+
+  for (const button of $('musicStyle').querySelectorAll('button')) {
+    button.classList.toggle('active', button.dataset.value === state.musicStyle);
+    button.disabled = !state.musicEnabled;
+  }
+
+  for (const button of $('waterfallStyle').querySelectorAll('button')) {
+    button.classList.toggle('active', button.dataset.value === state.waterfallStyle);
+  }
+
   setValue($('fallSpeed'), state.fallSpeed);
   $('speedValue').textContent = `${state.fallSpeed.toFixed(1)}×`;
+
+  setValue($('driftAmount'), state.driftAmount);
+  $('driftAmountValue').textContent = `${state.driftAmount}%`;
+
+  setValue($('windowAmount'), state.windowAmount);
+  $('windowAmountValue').textContent = `${state.windowAmount}%`;
+
+  setValue($('iconCoverage'), state.iconCoverage);
+  $('iconCoverageValue').textContent = `${state.iconCoverage}%`;
+
+  setValue($('iconAmount'), state.iconAmount);
+  $('iconAmountValue').textContent = `${state.iconAmount}%`;
+
+  setValue($('atmosphereSpeed'), state.atmosphereSpeed);
+  $('atmosphereSpeedValue').textContent = `${state.atmosphereSpeed.toFixed(2)}×`;
+
+  setValue($('plowThreshold'), state.plowThreshold);
+  $('plowThresholdValue').textContent = `${state.plowThreshold}%`;
+
+  setValue($('freezeIntensity'), state.freezeIntensity);
+  $('freezeIntensityValue').textContent = `${state.freezeIntensity}%`;
+
+  setValue($('sfxVolume'), state.sfxVolume);
+  $('sfxVolumeValue').textContent = `${state.sfxVolume}%`;
+
+  setValue($('musicVolume'), state.musicVolume);
+  $('musicVolumeValue').textContent = `${state.musicVolume}%`;
+
+  setValue($('waterfallWidth'), state.waterfallWidth);
+  $('waterfallWidthValue').textContent = `${state.waterfallWidth} px`;
+
+  setValue($('waterfallPower'), state.waterfallPower);
+  $('waterfallPowerValue').textContent = `${state.waterfallPower.toFixed(1)}×`;
+
+  $('waterfallShortcutDisplay').textContent = formatShortcut(state.waterfallShortcut);
+  setValue($('waterfallShortcutInput'), state.waterfallShortcut);
+  $('waterfallShortcutInput').classList.remove('invalid');
 
   const growMinutes = state.growSeconds / 60;
   setValue($('grow'), growMinutes);
   $('growValue').textContent = `${Number.isInteger(growMinutes) ? growMinutes : growMinutes.toFixed(1)} min`;
 
-  // the snow-day controls are meaningless with the feature off
+  // Disable dependent controls when parent feature is off
   $('grow').disabled = !state.snowDay;
   $('growValue').style.opacity = state.snowDay ? '1' : '0.45';
+  $('foregroundOnly').disabled = !state.windowSnow;
+  $('windowAmount').disabled = !state.windowSnow;
+  $('iconCoverage').disabled = !state.iconSnow;
+  $('iconAmount').disabled = !state.iconSnow;
+  $('atmosphereSpeed').disabled = !state.atmosphereEnabled;
+  $('plowAutoClear').disabled = !state.atmosphereEnabled;
+  $('plowThreshold').disabled = !state.atmosphereEnabled || !state.plowAutoClear;
+  $('freezeIntensity').disabled = !state.idleSigns;
+  $('sfxVolume').disabled = !state.soundEnabled;
+  $('musicVolume').disabled = !state.musicEnabled;
 }
 
 function renderDisplays() {
@@ -160,6 +260,27 @@ $('intensity').addEventListener('click', (e) => {
   save();
 });
 
+$('particlePhysics').addEventListener('click', (e) => {
+  const button = e.target.closest('button[data-value]');
+  if (!button) return;
+  state.particlePhysics = button.dataset.value;
+  save();
+});
+
+$('musicStyle').addEventListener('click', (e) => {
+  const button = e.target.closest('button[data-value]');
+  if (!button) return;
+  state.musicStyle = button.dataset.value;
+  save();
+});
+
+$('waterfallStyle').addEventListener('click', (e) => {
+  const button = e.target.closest('button[data-value]');
+  if (!button) return;
+  state.waterfallStyle = button.dataset.value;
+  save();
+});
+
 $('fallSpeed').addEventListener('input', (e) => {
   state.fallSpeed = Number(e.target.value);
   $('speedValue').textContent = `${state.fallSpeed.toFixed(1)}×`;
@@ -174,12 +295,105 @@ $('grow').addEventListener('input', (e) => {
 
 $('grow').addEventListener('change', () => save());
 
-for (const id of ['snowDay', 'thawOnReturn', 'melt', 'windowSnow']) {
+for (const id of [
+  'snowDay',
+  'thawOnReturn',
+  'melt',
+  'windowSnow',
+  'foregroundOnly',
+  'iconSnow',
+  'atmosphereEnabled',
+  'plowAutoClear',
+  'windowSnowmen',
+  'idleSigns',
+  'particlesEnabled',
+  'soundEnabled',
+  'musicEnabled',
+  'waterfallMode',
+]) {
   $(id).addEventListener('change', (e) => {
     state[id] = e.target.checked;
     save();
   });
 }
+
+function wireRange(id, labelId, fmt) {
+  const el = $(id);
+  el.addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    state[id] = val;
+    $(labelId).textContent = fmt(val);
+  });
+  el.addEventListener('change', () => save());
+}
+
+wireRange('driftAmount', 'driftAmountValue', (v) => `${v}%`);
+wireRange('windowAmount', 'windowAmountValue', (v) => `${v}%`);
+wireRange('iconCoverage', 'iconCoverageValue', (v) => `${v}%`);
+wireRange('iconAmount', 'iconAmountValue', (v) => `${v}%`);
+wireRange('atmosphereSpeed', 'atmosphereSpeedValue', (v) => `${v.toFixed(2)}×`);
+wireRange('plowThreshold', 'plowThresholdValue', (v) => `${v}%`);
+wireRange('freezeIntensity', 'freezeIntensityValue', (v) => `${v}%`);
+wireRange('sfxVolume', 'sfxVolumeValue', (v) => `${v}%`);
+wireRange('musicVolume', 'musicVolumeValue', (v) => `${v}%`);
+wireRange('waterfallWidth', 'waterfallWidthValue', (v) => `${v} px`);
+wireRange('waterfallPower', 'waterfallPowerValue', (v) => `${v.toFixed(1)}×`);
+
+let recordingShortcut = false;
+const recordBtn = $('recordWaterfallShortcut');
+const shortcutInput = $('waterfallShortcutInput');
+
+function stopRecording() {
+  recordingShortcut = false;
+  recordBtn.classList.remove('recording');
+  recordBtn.textContent = 'Press keys to record…';
+}
+
+recordBtn.addEventListener('click', () => {
+  recordingShortcut = !recordingShortcut;
+  recordBtn.classList.toggle('recording', recordingShortcut);
+  recordBtn.textContent = recordingShortcut ? 'Press shortcut combo (Esc cancels)…' : 'Press keys to record…';
+});
+
+window.addEventListener('keydown', (e) => {
+  if (!recordingShortcut) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Escape') {
+    stopRecording();
+    return;
+  }
+  const acc = keyEventToAccelerator(e);
+  if (!acc) return;
+  stopRecording();
+  state.waterfallShortcut = acc;
+  save();
+});
+
+shortcutInput.addEventListener('input', (e) => {
+  const raw = e.target.value.trim();
+  const valid = raw === '' || M.isValidShortcut(raw);
+  shortcutInput.classList.toggle('invalid', !valid);
+});
+
+shortcutInput.addEventListener('change', (e) => {
+  const raw = e.target.value.trim();
+  if (raw === '' || M.isValidShortcut(raw)) {
+    state.waterfallShortcut = raw;
+    shortcutInput.classList.remove('invalid');
+    save();
+  } else {
+    shortcutInput.classList.add('invalid');
+  }
+});
+
+$('waterfallPresets').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-shortcut]');
+  if (!btn) return;
+  stopRecording();
+  state.waterfallShortcut = btn.dataset.shortcut;
+  save();
+});
 
 $('allScreens').addEventListener('click', () => {
   state = M.selectAllDisplays(state);

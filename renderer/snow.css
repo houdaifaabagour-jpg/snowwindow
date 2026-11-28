@@ -17,3 +17,21 @@ canvas {
   inset: 0;
   pointer-events: none;
 }
+
+#atmosphere {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.atmos-sprite {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  will-change: transform, opacity;
+  transition: opacity 1.1s ease;
+}

@@ -533,3 +533,26 @@ test('the drift runs down into the screen corners instead of a straight cut', ()
   assert.ok(surface(centre) > 20, 'the middle keeps its drift');
   assert.ok(surface(20) > surface(8), 'the ramp is monotonic going inward');
 });
+
+test('waterfall cursor mode melts window snow and bottom drift beneath the cursor', () => {
+  const app = loadRenderer();
+  app.settings({ ...DEFAULTS, waterfallMode: false });
+  app.windows([{ id: 'w1', x: 520, y: 420, w: 360, h: 300, z: 0 }]);
+  app.tick({ x: -500, y: -500, inside: false, idleSec: 240 });
+  app.run(60 * 25);
+
+  const ledgeBefore = ledgePeak(app, 'w1');
+  const driftBefore = app.snow().depth()[Math.floor(700 / 6)];
+  assert.ok(ledgeBefore > 3, `window should collect snow before waterfall (${ledgeBefore})`);
+  assert.ok(driftBefore > 20, `drift should build before waterfall (${driftBefore})`);
+
+  // Turn on waterfall mode and hold cursor high above both window & drift
+  app.settings({ ...DEFAULTS, waterfallMode: true, waterfallWidth: 120, waterfallPower: 3.5 });
+  app.tick({ x: 700, y: 120, inside: true, idleSec: 0 });
+  app.run(90);
+
+  const ledgeAfter = ledgePeak(app, 'w1');
+  const driftAfter = app.snow().depth()[Math.floor(700 / 6)];
+  assert.ok(ledgeAfter < ledgeBefore * 0.25, `waterfall melts window snow (${ledgeBefore.toFixed(1)} -> ${ledgeAfter.toFixed(1)})`);
+  assert.ok(driftAfter < driftBefore * 0.4, `waterfall washes away bottom drift (${driftBefore.toFixed(1)} -> ${driftAfter.toFixed(1)})`);
+});

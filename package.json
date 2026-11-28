@@ -9,8 +9,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "demo": "SNOWSCREEN_DEMO=1 electron .",
-    "test": "node --test test/",
+    "demo": "node scripts/run-demo.js",
+    "test": "node scripts/run-tests.js",
     "icons": "node scripts/make-icons.js",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
@@ -50,7 +50,8 @@
     },
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "portable"
       ],
       "icon": "build/icon.png",
       "extraResources": [

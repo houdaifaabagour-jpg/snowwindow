@@ -144,7 +144,7 @@ function createOverlay(display) {
     if (settings.enabled) win.showInactive();
     send(win, 'settings', { ...settings });
     send(win, 'windows', windowsFor({ x, y, width, height }));
-    send(win, 'display', { topInset: topInsetFor(display) });
+    send(win, 'display', { topInset: topInsetFor(display), primary: display.id === primaryId() });
     if (DEMO) send(win, 'command', 'demo');
     if (process.env.SNOWSCREEN_SHOT && display.id === primaryId()) maybeCapture(win);
   });
@@ -283,12 +283,16 @@ function setVisible(visible) {
 
 function applySettings(next) {
   const before = JSON.stringify([settings.displayMode, settings.displayIds]);
+  const prevShortcut = settings.waterfallShortcut;
   settings = Settings.normalize(next);
   saveSettings();
   syncWindowInfo();
 
   if (JSON.stringify([settings.displayMode, settings.displayIds]) !== before) {
     rebuildWindows();
+  }
+  if (settings.waterfallShortcut !== prevShortcut) {
+    registerShortcuts();
   }
   setVisible(settings.enabled);
   pushSettings();
@@ -297,6 +301,26 @@ function applySettings(next) {
 
 function toggleEnabled() {
   applySettings({ ...settings, enabled: !settings.enabled });
+}
+
+function toggleWaterfall() {
+  applySettings({ ...settings, waterfallMode: !settings.waterfallMode });
+}
+
+function registerShortcuts() {
+  if (!app.isReady()) return;
+  globalShortcut.unregisterAll();
+  globalShortcut.register('CommandOrControl+Alt+S', toggleEnabled);
+  globalShortcut.register('CommandOrControl+Alt+C', clearSnow);
+  globalShortcut.register('CommandOrControl+Alt+,', () => openSettings());
+  if (settings.waterfallShortcut) {
+    try {
+      const ok = globalShortcut.register(settings.waterfallShortcut, toggleWaterfall);
+      if (!ok) log('could not register waterfall shortcut:', settings.waterfallShortcut);
+    } catch (err) {
+      log('invalid waterfall shortcut:', settings.waterfallShortcut, err.message);
+    }
+  }
 }
 
 function clearSnow() {
@@ -320,9 +344,10 @@ function setDisplayEnabled(displayId, enabled) {
 
 function windowInfoPath() {
   const name = IS_WIN ? 'windowinfo.ps1' : 'windowinfo';
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'native', name)
-    : path.join(__dirname, '..', 'build', name);
+  if (app.isPackaged) return path.join(process.resourcesPath, 'native', name);
+  const inBuild = path.join(__dirname, '..', 'build', name);
+  if (fs.existsSync(inBuild)) return inBuild;
+  return path.join(__dirname, '..', 'native', name);
 }
 
 /** Windows that touch this overlay, in overlay-local coordinates. */
@@ -330,7 +355,7 @@ function windowsFor(bounds) {
   return filterWindows(lastWindows, bounds, {
     isMac: IS_MAC,
     selfPid: process.pid,
-    enabled: settings.windowSnow,
+    enabled: settings.windowSnow || settings.iconSnow,
   });
 }
 
@@ -341,12 +366,20 @@ function pushWindows() {
 }
 
 function startWindowInfo() {
-  if (windowInfo || shuttingDown || !settings.windowSnow) return;
+  if (windowInfo || shuttingDown || (!settings.windowSnow && !settings.iconSnow)) return;
 
   const bin = windowInfoPath();
   if (!fs.existsSync(bin)) {
     log('window enumerator missing at', bin, '- window-top snow is off');
     return;
+  }
+
+  if (IS_MAC && !app.isPackaged) {
+    try {
+      fs.chmodSync(bin, 0o755);
+    } catch (_) {
+      /* ignore if read-only */
+    }
   }
 
   try {
@@ -387,7 +420,7 @@ function startWindowInfo() {
   windowInfo.on('error', (err) => log('window enumerator error:', err.message));
   windowInfo.on('exit', (code) => {
     windowInfo = null;
-    if (shuttingDown || !settings.windowSnow) return;
+    if (shuttingDown || (!settings.windowSnow && !settings.iconSnow)) return;
     windowInfoFailures += 1;
     if (windowInfoFailures > 3) {
       log('window enumerator keeps exiting — snow on window tops is off until restart');
@@ -413,7 +446,7 @@ function stopWindowInfo() {
 }
 
 function syncWindowInfo() {
-  if (settings.windowSnow) startWindowInfo();
+  if (settings.windowSnow || settings.iconSnow) startWindowInfo();
   else stopWindowInfo();
 }
 
@@ -518,6 +551,13 @@ function rebuildTray() {
       click: () => toggleEnabled(),
     },
     {
+      label: 'Waterfall cursor mode',
+      type: 'checkbox',
+      checked: settings.waterfallMode,
+      ...(settings.waterfallShortcut ? { accelerator: settings.waterfallShortcut } : {}),
+      click: () => toggleWaterfall(),
+    },
+    {
       label: 'Intensity',
       submenu: Settings.INTENSITIES.map((value) => ({
         label: value[0].toUpperCase() + value.slice(1),
@@ -527,6 +567,23 @@ function rebuildTray() {
       })),
     },
     { label: 'Screens', submenu: screenItems },
+    {
+      label: 'Audio',
+      submenu: [
+        {
+          label: 'Sound effects',
+          type: 'checkbox',
+          checked: settings.soundEnabled,
+          click: () => applySettings({ ...settings, soundEnabled: !settings.soundEnabled }),
+        },
+        {
+          label: 'Winter music box',
+          type: 'checkbox',
+          checked: settings.musicEnabled,
+          click: () => applySettings({ ...settings, musicEnabled: !settings.musicEnabled }),
+        },
+      ],
+    },
     { type: 'separator' },
     {
       label: 'Settings…',
@@ -538,6 +595,22 @@ function rebuildTray() {
       accelerator: 'CmdOrCtrl+Alt+C',
       click: () => clearSnow(),
     },
+    ...(app.isPackaged
+      ? [
+          {
+            label: 'Launch at login',
+            type: 'checkbox',
+            checked: !!app.getLoginItemSettings().openAtLogin,
+            click: (item) => {
+              try {
+                app.setLoginItemSettings({ openAtLogin: item.checked });
+              } catch (err) {
+                log('login item setting failed:', err);
+              }
+            },
+          },
+        ]
+      : []),
     { type: 'separator' },
     { label: IS_MAC ? 'Quit SnowScreen' : 'Quit', role: 'quit' },
   ];
@@ -642,6 +715,8 @@ function registerIpc() {
 
 /* -------------------------------------------------------------------- boot */
 
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 if (!app.requestSingleInstanceLock()) {
   log('another instance is already running - quitting');
   app.quit();
@@ -671,7 +746,7 @@ if (!app.requestSingleInstanceLock()) {
         const all = screen.getAllDisplays();
         for (const [id, { win }] of overlays) {
           const display = all.find((d) => d.id === id);
-          if (display) send(win, 'display', { topInset: topInsetFor(display) });
+          if (display) send(win, 'display', { topInset: topInsetFor(display), primary: display.id === primaryId() });
         }
         send(settingsWin, 'displays:update', displayInfo());
         rebuildTray();
@@ -680,15 +755,28 @@ if (!app.requestSingleInstanceLock()) {
       screen.on('display-removed', onDisplayChange);
       screen.on('display-metrics-changed', onDisplayChange);
 
-      // Nothing should be drawn over a locked or sleeping screen.
-      powerMonitor.on('lock-screen', () => setVisible(false));
-      powerMonitor.on('unlock-screen', () => setVisible(settings.enabled));
-      powerMonitor.on('suspend', () => setVisible(false));
-      powerMonitor.on('resume', () => setVisible(settings.enabled));
+      const broadcastAudio = (cmd) => {
+        for (const { win } of overlays.values()) send(win, 'command', cmd);
+      };
+      // Nothing should be drawn or heard over a locked or sleeping screen.
+      powerMonitor.on('lock-screen', () => {
+        setVisible(false);
+        broadcastAudio('pauseAudio');
+      });
+      powerMonitor.on('unlock-screen', () => {
+        setVisible(settings.enabled);
+        broadcastAudio('resumeAudio');
+      });
+      powerMonitor.on('suspend', () => {
+        setVisible(false);
+        broadcastAudio('pauseAudio');
+      });
+      powerMonitor.on('resume', () => {
+        setVisible(settings.enabled);
+        broadcastAudio('resumeAudio');
+      });
 
-      globalShortcut.register('CommandOrControl+Alt+S', toggleEnabled);
-      globalShortcut.register('CommandOrControl+Alt+C', clearSnow);
-      globalShortcut.register('CommandOrControl+Alt+,', () => openSettings());
+      registerShortcuts();
 
       app.on('activate', () => {
         if (overlays.size === 0) rebuildWindows();

@@ -86,3 +86,10 @@ test('a window partly off the left edge is kept and clipped', () => {
   const out = F.filterWindows([windowAt({ x: -300, y: 200, w: 900 })], bounds, mac);
   assert.equal(out.length, 1);
 });
+
+test('a full-screen window occludes background windows and desktop icons behind it', () => {
+  const full = windowAt({ id: 1, z: 0, x: 0, y: 0, w: 1728, h: 1117 });
+  const behindWin = windowAt({ id: 2, z: 1, x: 100, y: 150, w: 600, h: 400 });
+  const behindIcon = { id: -5, pid: 0, z: 2, x: 40, y: 80, w: 72, h: 72, kind: 'icon' };
+  assert.deepEqual(F.filterWindows([full, behindWin, behindIcon], bounds, win), []);
+});

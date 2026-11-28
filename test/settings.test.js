@@ -145,3 +145,52 @@ test('durations read like a person wrote them', () => {
   assert.equal(S.formatDuration(90 * 60 * 1000), '1h 30m');
   assert.equal(S.formatDuration(-5000), '0s');
 });
+
+test('audio settings default on and clamp volumes between 0 and 100', () => {
+  const def = S.normalize({});
+  assert.equal(def.soundEnabled, true);
+  assert.equal(def.sfxVolume, 55);
+  assert.equal(def.musicEnabled, true);
+  assert.equal(def.musicVolume, 30);
+  assert.equal(def.musicStyle, 'flowmusic');
+
+  const custom = S.normalize({
+    soundEnabled: false,
+    sfxVolume: 150,
+    musicEnabled: false,
+    musicVolume: -10,
+    musicStyle: 'musicbox',
+  });
+  assert.equal(custom.soundEnabled, false);
+  assert.equal(custom.sfxVolume, 100);
+  assert.equal(custom.musicEnabled, false);
+  assert.equal(custom.musicVolume, 0);
+  assert.equal(custom.musicStyle, 'musicbox');
+  assert.equal(S.normalize({ musicStyle: 'invalid' }).musicStyle, 'flowmusic');
+});
+
+test('waterfall cursor settings validate ranges, style, and global shortcut', () => {
+  const def = S.normalize({});
+  assert.equal(def.waterfallMode, false);
+  assert.equal(def.waterfallWidth, 90);
+  assert.equal(def.waterfallPower, 2.5);
+  assert.equal(def.waterfallStyle, 'aqua');
+  assert.equal(def.waterfallShortcut, 'CommandOrControl+Alt+W');
+
+  const custom = S.normalize({
+    waterfallMode: true,
+    waterfallWidth: 999,
+    waterfallPower: 4.3,
+    waterfallStyle: 'aurora',
+    waterfallShortcut: 'Ctrl+Shift+W',
+  });
+  assert.equal(custom.waterfallMode, true);
+  assert.equal(custom.waterfallWidth, 220);
+  assert.equal(custom.waterfallPower, 4.5);
+  assert.equal(custom.waterfallStyle, 'aurora');
+  assert.equal(custom.waterfallShortcut, 'Ctrl+Shift+W');
+
+  assert.equal(S.normalize({ waterfallShortcut: '' }).waterfallShortcut, '');
+  assert.equal(S.normalize({ waterfallShortcut: 'Not+Valid+Key!!!' }).waterfallShortcut, 'CommandOrControl+Alt+W');
+  assert.equal(S.normalize({ waterfallStyle: 'lava' }).waterfallStyle, 'aqua');
+});
