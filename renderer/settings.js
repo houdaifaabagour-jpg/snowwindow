@@ -63,13 +63,30 @@ function keyEventToAccelerator(e) {
   return M.isValidShortcut(acc) ? acc : null;
 }
 
+function renderShortcutKeycaps(acc) {
+  const host = $('waterfallShortcutDisplay');
+  if (!host) return;
+  host.textContent = '';
+  const formatted = formatShortcut(acc);
+  if (formatted === 'Off') {
+    const k = document.createElement('kbd');
+    k.textContent = 'Off';
+    host.append(k);
+    return;
+  }
+  for (const part of formatted.split('+')) {
+    const k = document.createElement('kbd');
+    k.textContent = part;
+    host.append(k);
+  }
+}
+
 function renderSnow() {
   $('enabled').checked = state.enabled;
   const pill = $('powerLabel');
-  if (pill) {
-    pill.textContent = state.enabled ? 'Active' : 'Paused';
-    pill.classList.toggle('on', state.enabled);
-  }
+  const dot = $('statusDot');
+  if (pill) pill.textContent = state.enabled ? 'Active' : 'Paused';
+  if (dot) dot.classList.toggle('on', state.enabled);
   $('waterfallMode').checked = state.waterfallMode;
   $('snowDay').checked = state.snowDay;
   $('thawOnReturn').checked = state.thawOnReturn;
@@ -139,7 +156,7 @@ function renderSnow() {
   setValue($('waterfallPower'), state.waterfallPower);
   $('waterfallPowerValue').textContent = `${state.waterfallPower.toFixed(1)}×`;
 
-  $('waterfallShortcutDisplay').textContent = formatShortcut(state.waterfallShortcut);
+  renderShortcutKeycaps(state.waterfallShortcut);
   setValue($('waterfallShortcutInput'), state.waterfallShortcut);
   $('waterfallShortcutInput').classList.remove('invalid');
 
@@ -351,13 +368,13 @@ const shortcutInput = $('waterfallShortcutInput');
 function stopRecording() {
   recordingShortcut = false;
   recordBtn.classList.remove('recording');
-  recordBtn.textContent = 'Press keys to record…';
+  recordBtn.textContent = 'Record keys';
 }
 
 recordBtn.addEventListener('click', () => {
   recordingShortcut = !recordingShortcut;
   recordBtn.classList.toggle('recording', recordingShortcut);
-  recordBtn.textContent = recordingShortcut ? 'Press shortcut combo (Esc cancels)…' : 'Press keys to record…';
+  recordBtn.textContent = recordingShortcut ? 'Press keys (Esc cancels)' : 'Record keys';
 });
 
 window.addEventListener('keydown', (e) => {
@@ -504,28 +521,38 @@ function drawScenePreview(ts) {
   const W = previewCanvas.width;
   const H = previewCanvas.height;
 
-  // Quiet winter sky backdrop
-  const bg = pctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0a1526');
-  bg.addColorStop(1, '#0d1c33');
-  pctx.fillStyle = bg;
+  // Rich SnowScreen winter viewport moment
+  const sky = pctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#070b14');
+  sky.addColorStop(1, '#0e1729');
+  pctx.fillStyle = sky;
   pctx.fillRect(0, 0, W, H);
 
   if (!state.enabled) {
-    pctx.fillStyle = 'rgba(132, 153, 184, 0.75)';
+    pctx.fillStyle = 'rgba(122, 130, 150, 0.85)';
     pctx.font = '12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
     pctx.textAlign = 'center';
-    pctx.fillText('SnowScreen is paused — flip the switch above to resume', W / 2, H / 2 + 4);
+    pctx.fillText('SnowScreen is paused', W / 2, H / 2 + 4);
     requestAnimationFrame(drawScenePreview);
     return;
   }
 
+  // Subtle corner frost when idleSigns enabled
+  if (state.idleSigns) {
+    const fScale = Math.min(1.5, (state.freezeIntensity ?? 70) / 100);
+    const vig = pctx.createRadialGradient(W * 0.5, H * 0.5, 90, W * 0.5, H * 0.5, W * 0.55);
+    vig.addColorStop(0, 'rgba(98,180,255,0)');
+    vig.addColorStop(1, `rgba(190,228,255,${(0.16 * fScale).toFixed(2)})`);
+    pctx.fillStyle = vig;
+    pctx.fillRect(0, 0, W, H);
+  }
+
   const speed = state.fallSpeed || 1;
   const count = state.intensity === 'blizzard' ? 42 : state.intensity === 'light' ? 16 : 28;
-  pctx.fillStyle = 'rgba(236, 246, 255, 0.85)';
+  pctx.fillStyle = 'rgba(238, 244, 255, 0.85)';
   for (let i = 0; i < count; i++) {
     const f = previewFlakes[i];
-    f.y += (24 * f.s * speed) * dt;
+    f.y += 24 * f.s * speed * dt;
     f.x += Math.sin(ts * 0.002 + i) * 10 * dt;
     if (f.y > H) {
       f.y = -3;
@@ -536,62 +563,92 @@ function drawScenePreview(ts) {
     pctx.fill();
   }
 
-  // Mini floating window + snow cap
-  const wx = 195;
-  const wy = 28;
-  const ww = 150;
-  const wh = 44;
-  pctx.fillStyle = '#121f36';
-  pctx.strokeStyle = 'rgba(104, 181, 255, 0.3)';
+  // Mini floating desktop window + sculpted cel-shaded snow cap + drips
+  const wx = 148;
+  const wy = 32;
+  const ww = 186;
+  const wh = 62;
+  pctx.fillStyle = '#111827';
+  pctx.strokeStyle = 'rgba(238, 240, 245, 0.14)';
   pctx.lineWidth = 1;
   pctx.beginPath();
-  pctx.roundRect(wx, wy, ww, wh, 6);
+  pctx.roundRect(wx, wy, ww, wh, 8);
   pctx.fill();
   pctx.stroke();
 
-  if (state.windowSnow) {
-    const capH = 4 + (state.windowAmount / 100) * 4;
-    pctx.fillStyle = '#e7f4ff';
+  // Traffic dots on mini window bar
+  for (let d = 0; d < 3; d++) {
+    pctx.fillStyle = 'rgba(238, 240, 245, 0.18)';
     pctx.beginPath();
-    pctx.moveTo(wx - 2, wy + 2);
-    pctx.quadraticCurveTo(wx + ww * 0.25, wy - capH, wx + ww * 0.5, wy - capH * 0.7);
-    pctx.quadraticCurveTo(wx + ww * 0.75, wy - capH * 1.1, wx + ww + 2, wy + 2);
-    pctx.quadraticCurveTo(wx + ww * 0.72, wy + capH * 0.7, wx + ww * 0.5, wy + 2);
-    pctx.quadraticCurveTo(wx + ww * 0.28, wy + capH * 0.9, wx - 2, wy + 2);
+    pctx.arc(wx + 12 + d * 10, wy + 10, 2.2, 0, Math.PI * 2);
     pctx.fill();
   }
 
-  // Bottom snow drift curve
-  const driftH = 8 + (state.driftAmount / 100) * 14;
+  if (state.windowSnow) {
+    const capH = 4 + (state.windowAmount / 100) * 5;
+    pctx.fillStyle = '#cbe7ff';
+    pctx.beginPath();
+    pctx.moveTo(wx - 2, wy + 2);
+    pctx.quadraticCurveTo(wx + ww * 0.22, wy - capH, wx + ww * 0.5, wy - capH * 0.65);
+    pctx.quadraticCurveTo(wx + ww * 0.78, wy - capH * 1.05, wx + ww + 2, wy + 2);
+    pctx.quadraticCurveTo(wx + ww * 0.86, wy + capH * 1.15, wx + ww * 0.72, wy + 4);
+    pctx.quadraticCurveTo(wx + ww * 0.56, wy + capH * 0.85, wx + ww * 0.42, wy + 3);
+    pctx.quadraticCurveTo(wx + ww * 0.24, wy + capH * 1.35, wx - 2, wy + 2);
+    pctx.fill();
+
+    pctx.fillStyle = '#ffffff';
+    pctx.beginPath();
+    pctx.moveTo(wx - 2, wy + 1);
+    pctx.quadraticCurveTo(wx + ww * 0.22, wy - capH, wx + ww * 0.5, wy - capH * 0.65);
+    pctx.quadraticCurveTo(wx + ww * 0.78, wy - capH * 1.05, wx + ww + 2, wy + 1);
+    pctx.quadraticCurveTo(wx + ww * 0.72, wy + 2, wx + ww * 0.5, wy);
+    pctx.quadraticCurveTo(wx + ww * 0.28, wy + 3, wx - 2, wy + 1);
+    pctx.fill();
+  }
+
+  // Bottom cel-shaded snow drift
+  const driftH = 10 + (state.driftAmount / 100) * 16;
   const dGrad = pctx.createLinearGradient(0, H - driftH, 0, H);
   dGrad.addColorStop(0, '#ffffff');
-  dGrad.addColorStop(1, '#b8ddf9');
+  dGrad.addColorStop(1, '#c5e4ff');
   pctx.fillStyle = dGrad;
   pctx.beginPath();
   pctx.moveTo(0, H);
   pctx.lineTo(0, H - driftH * 0.45);
-  pctx.quadraticCurveTo(W * 0.25, H - driftH * 1.15, W * 0.52, H - driftH * 0.75);
+  pctx.quadraticCurveTo(W * 0.24, H - driftH * 1.15, W * 0.52, H - driftH * 0.75);
   pctx.quadraticCurveTo(W * 0.78, H - driftH * 0.4, W, H - driftH * 0.95);
   pctx.lineTo(W, H);
   pctx.closePath();
   pctx.fill();
 
-  // Mini waterfall stream preview when waterfallMode is on
+  // Tiny pixel-art penguin on left snowbank when atmosphereEnabled
+  if (state.atmosphereEnabled) {
+    const px = 68;
+    const py = H - driftH * 0.85 - 12;
+    pctx.fillStyle = '#1b263b';
+    pctx.fillRect(px, py, 8, 11);
+    pctx.fillStyle = '#ffffff';
+    pctx.fillRect(px + 2, py + 4, 4, 6);
+    pctx.fillStyle = '#f59e0b';
+    pctx.fillRect(px + 6, py + 3, 3, 2);
+  }
+
+  // Waterfall stream preview when active
   if (state.waterfallMode) {
     const wfColor =
       state.waterfallStyle === 'warm'
         ? 'rgba(255, 224, 138, 0.75)'
         : state.waterfallStyle === 'aurora'
         ? 'rgba(114, 239, 221, 0.75)'
-        : 'rgba(128, 226, 255, 0.78)';
-    const cx = 420;
-    const sw = Math.max(10, (state.waterfallWidth || 90) * 0.22);
+        : 'rgba(98, 180, 255, 0.78)';
+    const cx = 398;
+    const sw = Math.max(12, (state.waterfallWidth || 90) * 0.22);
     pctx.fillStyle = wfColor;
     pctx.beginPath();
-    pctx.moveTo(cx - sw * 0.35, 14);
-    pctx.lineTo(cx - sw * 0.8, H - driftH * 0.4);
-    pctx.lineTo(cx + sw * 0.8, H - driftH * 0.4);
-    pctx.lineTo(cx + sw * 0.35, 14);
+    pctx.moveTo(cx - sw * 0.32, 18);
+    pctx.lineTo(cx - sw * 0.8, H - driftH * 0.45);
+    pctx.lineTo(cx + sw * 0.8, H - driftH * 0.45);
+    pctx.lineTo(cx + sw * 0.32, 18);
     pctx.closePath();
     pctx.fill();
   }
