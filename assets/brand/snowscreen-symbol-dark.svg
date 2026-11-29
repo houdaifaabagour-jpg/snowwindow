@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
-  <title id="title">SnowScreen mark on dark background</title>
-  <path fill="#FFFFFF" fill-rule="evenodd" d="M 54 38 H 202 A 26 26 0 0 1 228 64 V 194 A 26 26 0 0 1 202 220 H 54 A 26 26 0 0 1 28 194 V 64 A 26 26 0 0 1 54 38 Z M 56 82 C 72 82 80 98 96 98 C 112 98 118 80 136 80 C 154 80 162 94 178 94 C 190 94 196 84 206 84 V 192 A 10 10 0 0 1 196 202 H 60 A 10 10 0 0 1 50 192 V 84 C 52 83 54 82 56 82 Z"/>
-  <polygon fill="#62B4FF" points="128,106 138,130 164,126 146,146 164,166 138,162 128,186 118,162 92,166 110,146 92,126 118,130"/>
-</svg>

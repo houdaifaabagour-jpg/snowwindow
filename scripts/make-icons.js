@@ -207,10 +207,7 @@ const white = [255, 255, 255];
 fs.writeFileSync(path.join(assets, 'trayTemplate.png'), makeTray(22, black));
 fs.writeFileSync(path.join(assets, 'trayTemplate@2x.png'), makeTray(44, black));
 fs.writeFileSync(path.join(assets, 'tray.png'), makeTray(32, white));
-const brandAppIcon = path.join(assets, 'brand', 'snowscreen-symbol-app-icon-1024.png');
-if (fs.existsSync(brandAppIcon)) {
-  fs.copyFileSync(brandAppIcon, path.join(build, 'icon.png'));
-} else {
+if (!fs.existsSync(path.join(build, 'icon.png')) || process.argv.includes('--force')) {
   fs.writeFileSync(path.join(build, 'icon.png'), makeAppIcon(1024));
 }
 

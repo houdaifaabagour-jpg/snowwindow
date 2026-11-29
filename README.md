@@ -1,9 +1,9 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/snowscreen-horizontal-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/brand/snowscreen-horizontal-color.svg" />
-  <img src="assets/brand/snowscreen-horizontal-color.svg" alt="SnowScreen" width="340" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/logo.svg" />
+  <img src="assets/logo.svg" alt="SnowScreen" width="340" />
 </picture>
 
 <p>
@@ -102,16 +102,6 @@ Run the automated test suite (`63` unit & simulation tests):
 ```bash
 npm test
 ```
-
-## Brand Identity
-
-<div align="center">
-  <img src="assets/brand/presentation-board.png" alt="SnowScreen Frosted Window brand identity in use across GitHub README, app icon, website, terminal, and social mockups" width="100%" />
-</div>
-
-Full SVG/PNG logo variants, favicons, colour specs (`#0D1F3C`, `#62B4FF`, `#FFFFFF`), and usage rules live in [assets/brand/BRAND_GUIDELINES.md](assets/brand/BRAND_GUIDELINES.md).
-
----
 
 ## License
 
