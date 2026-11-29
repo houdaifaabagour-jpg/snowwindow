@@ -42,20 +42,25 @@ Open settings anytime via **Settings…** in the tray/menu bar (`Ctrl/Cmd+Alt+,`
 
 - **Snow & Windows** — intensity (`Light`, `Medium`, `Blizzard`), fall speed, drift height, snow-day idle timer, thaw on return, window & desktop icon cap thickness.
 - **Atmosphere** — toggle companions, motion speed, snowplow auto-clear threshold, window snowmen, idle frost & icicles, and particle physics (`Gentle`, `Floaty`, `Lively`).
-- **Waterfall & Audio** — customize waterfall style (`Aqua`, `Warm`, `Aurora`), stream width, melt speed, record a custom global toggle shortcut, and mix SFX + winter music (`FlowMusic`, `Music Box`, or `Both`).
+- **Waterfall & Audio** — customize waterfall style (`Aqua`, `Warm`, `Aurora`), stream width, melt speed, record a custom global toggle shortcut, and independently balance **SFX master**, **Sleigh bells & cannon**, **Ice shatter**, **Shovel & waterfall**, **Music**, and **Winter breeze** volumes (`FlowMusic`, `Music Box`, or `Both`).
 - **Screens & Timer** — enable per display or set a one-shot stop timer (`+30 min`, `+1 h`, `+2 h`, `Tonight 23:00`, `Tomorrow 08:00`).
 
 Everything saves immediately — no Save button required.
 
 ---
 
-## Quick Start
+## Quick Start (Run Directly from the Repo)
 
 ```bash
+git clone https://github.com/houdaifaabagour-jpg/snowwindow.git
+cd snowwindow
 npm install
-npm run icons     # generates tray icons + 1024x1024 app icon
 npm start
 ```
+
+- Works out of the box on **Windows 10/11** and **macOS (Apple Silicon & Intel)**.
+- On `npm install`, `postinstall` automatically compiles the universal macOS helper (`build/windowinfo`) if Xcode Command Line Tools are installed; otherwise SnowScreen falls back smoothly to macOS's built-in `CoreGraphics` JXA helper.
+- **macOS Desktop Icons (optional):** snow on open windows works with zero permissions; to also drape snow on Finder desktop icons, allow Accessibility access for Terminal / SnowScreen in *System Settings → Privacy & Security → Accessibility*.
 
 For an instant snow-day preview without waiting for idle time:
 

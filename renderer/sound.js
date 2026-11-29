@@ -22,6 +22,7 @@
   let musicGain = null;
   let musicBus = null;
   let windGain = null;
+  let breezeBus = null;
   let windFilter = null;
   let windSrc = null;
   let waterGain = null;
@@ -36,8 +37,12 @@
     enabled: true,
     soundEnabled: true,
     sfxVolume: 55,
+    bellsVolume: 75,
+    iceVolume: 65,
+    flowVolume: 60,
     musicEnabled: true,
     musicVolume: 30,
+    breezeVolume: 35,
     intensity: 'medium',
   };
 
@@ -189,7 +194,11 @@
       lp.connect(wet);
       wet.connect(musicGain);
 
-      // Subtle breathing winter breeze under the music
+      // Dedicated Winter Wind Breeze channel (independent of melody volume)
+      breezeBus = ctx.createGain();
+      breezeBus.gain.value = 0;
+      breezeBus.connect(compressor);
+
       windFilter = ctx.createBiquadFilter();
       windFilter.type = 'bandpass';
       windFilter.frequency.value = 320;
@@ -201,7 +210,7 @@
       windSrc.loop = true;
       windSrc.connect(windFilter);
       windFilter.connect(windGain);
-      windGain.connect(musicGain);
+      windGain.connect(breezeBus);
       windSrc.start();
 
       // Continuous rushing water stream for waterfall cursor mode
@@ -224,23 +233,35 @@
     return ctx;
   }
 
+  const chanScale = (key, def) => {
+    const v = typeof latestSettings[key] === 'number' ? latestSettings[key] : def;
+    return clamp(v, 0, 100) / 100;
+  };
+
+  function breezeActive() {
+    return isPrimary && !isPaused && latestSettings.enabled !== false && (latestSettings.musicEnabled === true || latestSettings.soundEnabled !== false) && chanScale('breezeVolume', 35) > 0;
+  }
+
   function syncVolumes() {
     if (!ctx) return;
     const now = ctx.currentTime;
     const rawSfx = typeof latestSettings.sfxVolume === 'number' ? latestSettings.sfxVolume : 55;
     const rawMusic = typeof latestSettings.musicVolume === 'number' ? latestSettings.musicVolume : 30;
+    const rawBreeze = typeof latestSettings.breezeVolume === 'number' ? latestSettings.breezeVolume : 35;
     const sVol = sfxActive() ? clamp(rawSfx, 0, 100) / 100 : 0;
     const mVol = musicActive() ? clamp(rawMusic, 0, 100) / 100 : 0;
+    const bVol = breezeActive() ? clamp(rawBreeze, 0, 100) / 100 : 0;
 
     sfxGain.gain.setTargetAtTime(sVol * 0.65, now, 0.08);
     musicGain.gain.setTargetAtTime(mVol * 0.48, now, 0.25);
+    if (breezeBus) breezeBus.gain.setTargetAtTime(bVol * 0.45, now, 0.25);
 
-    const anyOn = sVol > 0 || mVol > 0;
+    const anyOn = sVol > 0 || mVol > 0 || bVol > 0;
     if (anyOn && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     } else if (!anyOn && ctx.state === 'running') {
       setTimeout(() => {
-        if (ctx && !sfxActive() && !musicActive() && ctx.state === 'running') {
+        if (ctx && !sfxActive() && !musicActive() && !breezeActive() && ctx.state === 'running') {
           ctx.suspend().catch(() => {});
         }
       }, 450);
@@ -248,16 +269,15 @@
 
     if (windFilter && windGain) {
       const blizzardBoost = latestSettings.intensity === 'blizzard' ? 1.45 : latestSettings.intensity === 'light' ? 0.55 : 1.0;
-      const styleWind = musicStyle() === 'flowmusic' ? 0.025 : 0.06;
       const targetFreq = 260 + frostLevelCur * 180 + Math.sin(now * 0.35) * 70;
       windFilter.frequency.setTargetAtTime(targetFreq, now, 0.3);
-      windGain.gain.setTargetAtTime(musicActive() ? styleWind * blizzardBoost : 0, now, 0.4);
+      windGain.gain.setTargetAtTime(breezeActive() ? 0.14 * blizzardBoost : 0, now, 0.4);
     }
     if (waterFilter && waterGain) {
-      const wf = sfxActive() ? clamp(waterfallLevel, 0, 1) : 0;
+      const wf = sfxActive() ? clamp(waterfallLevel, 0, 1) * chanScale('flowVolume', 60) : 0;
       const wFreq = 880 + wf * 680 + Math.sin(now * 9.5) * 95;
       waterFilter.frequency.setTargetAtTime(wFreq, now, 0.06);
-      waterGain.gain.setTargetAtTime(wf > 0.01 ? 0.09 + wf * 0.14 : 0, now, 0.08);
+      waterGain.gain.setTargetAtTime(wf > 0.01 ? 0.09 + wf * 0.18 : 0, now, 0.08);
     }
     stepTrack(0.08);
   }
@@ -342,7 +362,8 @@
   }
 
   function playSleighBells(strength = 1) {
-    if (!sfxActive()) return;
+    const level = chanScale('bellsVolume', 75);
+    if (!sfxActive() || level <= 0) return;
     const nowMs = performance.now();
     if (nowMs - lastPlayed.bells < 2200) return;
     lastPlayed.bells = nowMs;
@@ -359,7 +380,7 @@
       const baseFreq = 2250 + Math.random() * 650;
       const g = ac.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.065 * clamp(strength, 0.4, 1.2), t + 0.005);
+      g.gain.linearRampToValueAtTime(0.075 * level * clamp(strength, 0.4, 1.2), t + 0.005);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       g.connect(sfxGain);
 
@@ -375,7 +396,8 @@
   }
 
   function playIceShatter(count = 3) {
-    if (!sfxActive()) return;
+    const level = chanScale('iceVolume', 65);
+    if (!sfxActive() || level <= 0) return;
     const nowMs = performance.now();
     if (nowMs - lastPlayed.ice < 130) return;
     lastPlayed.ice = nowMs;
@@ -396,7 +418,7 @@
       osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t + 0.09);
 
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.07, t + 0.003);
+      g.gain.linearRampToValueAtTime(0.085 * level, t + 0.003);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
       osc.connect(g);
       g.connect(sfxGain);
@@ -411,7 +433,7 @@
     hp.type = 'highpass';
     hp.frequency.value = 3400;
     const ng = ac.createGain();
-    ng.gain.setValueAtTime(0.08, t0);
+    ng.gain.setValueAtTime(0.095 * level, t0);
     ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045);
     src.connect(hp);
     hp.connect(ng);
@@ -420,7 +442,8 @@
   }
 
   function playShovel(motion = 0.5) {
-    if (!sfxActive()) return;
+    const level = chanScale('flowVolume', 60);
+    if (!sfxActive() || level <= 0) return;
     const nowMs = performance.now();
     if (nowMs - lastPlayed.shovel < 175) return;
     lastPlayed.shovel = nowMs;
@@ -441,7 +464,7 @@
 
     const g = ac.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(0.055 + m * 0.06, t0 + 0.025);
+    g.gain.linearRampToValueAtTime((0.065 + m * 0.075) * level, t0 + 0.025);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
 
     src.connect(bp);
@@ -451,7 +474,8 @@
   }
 
   function playCannon() {
-    if (!sfxActive()) return;
+    const level = chanScale('bellsVolume', 75);
+    if (!sfxActive() || level <= 0) return;
     const nowMs = performance.now();
     if (nowMs - lastPlayed.cannon < 500) return;
     lastPlayed.cannon = nowMs;
@@ -468,7 +492,7 @@
     osc.frequency.exponentialRampToValueAtTime(48, t0 + 0.13);
 
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(0.14, t0 + 0.008);
+    g.gain.linearRampToValueAtTime(0.16 * level, t0 + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
 
     osc.connect(g);
@@ -478,7 +502,8 @@
   }
 
   function playSnowLand() {
-    if (!sfxActive()) return;
+    const level = chanScale('flowVolume', 60);
+    if (!sfxActive() || level <= 0) return;
     const nowMs = performance.now();
     if (nowMs - lastPlayed.land < 350) return;
     lastPlayed.land = nowMs;
@@ -495,7 +520,7 @@
     lp.frequency.value = 550;
     const g = ac.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(0.08, t0 + 0.012);
+    g.gain.linearRampToValueAtTime(0.095 * level, t0 + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
     src.connect(lp);
     lp.connect(g);
@@ -525,7 +550,7 @@
     if (settings) latestSettings = settings;
     if (typeof frostLevel === 'number') frostLevelCur = frostLevel;
     stepTrack(dt || 0);
-    if ((sfxActive() || musicActive()) && !ctx) {
+    if ((sfxActive() || musicActive() || breezeActive()) && !ctx) {
       ensureContext();
     }
     if (ctx) {

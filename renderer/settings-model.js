@@ -45,9 +45,13 @@
     particlesEnabled: true, // extra shovel mist, cannon snowballs, magic sparks & ice shards
     particlePhysics: 'floaty', // 'gentle' | 'floaty' | 'lively'
     soundEnabled: true, // sleigh bells, snow crunch & ice tinkle SFX
-    sfxVolume: 55, // % (0 – 100)
+    sfxVolume: 55, // % (0 – 100) master SFX level
+    bellsVolume: 75, // % (0 – 100) sleigh bells & snow cannon level
+    iceVolume: 65, // % (0 – 100) ice shatter & crystal level
+    flowVolume: 60, // % (0 – 100) shovel crunch & waterfall level
     musicEnabled: true, // gentle winter music & breeze
-    musicVolume: 30, // % (0 – 100)
+    musicVolume: 30, // % (0 – 100) music track / chimes level
+    breezeVolume: 35, // % (0 – 100) winter wind ambience level
     musicStyle: 'flowmusic', // 'flowmusic' | 'musicbox' | 'both'
     waterfallMode: false, // turn mouse cursor into fast ice-melting waterfall
     waterfallWidth: 90, // px (35 – 220) width of waterfall stream
@@ -114,8 +118,12 @@
       : DEFAULTS.particlePhysics;
     out.soundEnabled = src.soundEnabled !== false;
     out.sfxVolume = isNum(src.sfxVolume) ? clamp(Math.round(src.sfxVolume), 0, 100) : DEFAULTS.sfxVolume;
+    out.bellsVolume = isNum(src.bellsVolume) ? clamp(Math.round(src.bellsVolume), 0, 100) : DEFAULTS.bellsVolume;
+    out.iceVolume = isNum(src.iceVolume) ? clamp(Math.round(src.iceVolume), 0, 100) : DEFAULTS.iceVolume;
+    out.flowVolume = isNum(src.flowVolume) ? clamp(Math.round(src.flowVolume), 0, 100) : DEFAULTS.flowVolume;
     out.musicEnabled = src.musicEnabled !== false;
     out.musicVolume = isNum(src.musicVolume) ? clamp(Math.round(src.musicVolume), 0, 100) : DEFAULTS.musicVolume;
+    out.breezeVolume = isNum(src.breezeVolume) ? clamp(Math.round(src.breezeVolume), 0, 100) : DEFAULTS.breezeVolume;
     out.musicStyle = MUSIC_STYLES.includes(src.musicStyle) ? src.musicStyle : DEFAULTS.musicStyle;
     out.waterfallMode = src.waterfallMode === true;
     out.waterfallWidth = isNum(src.waterfallWidth)

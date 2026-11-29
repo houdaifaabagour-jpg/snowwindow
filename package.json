@@ -12,10 +12,11 @@
     "demo": "node scripts/run-demo.js",
     "test": "node scripts/run-tests.js",
     "icons": "node scripts/make-icons.js",
+    "postinstall": "node scripts/build-native.js",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
     "dist": "electron-builder -mw",
-    "native": "swiftc -O -o build/windowinfo native/windowinfo.swift"
+    "native": "node scripts/build-native.js --universal"
   },
   "build": {
     "appId": "ma.finio.snowscreen",

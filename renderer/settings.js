@@ -147,8 +147,20 @@ function renderSnow() {
   setValue($('sfxVolume'), state.sfxVolume);
   $('sfxVolumeValue').textContent = `${state.sfxVolume}%`;
 
+  setValue($('bellsVolume'), state.bellsVolume);
+  $('bellsVolumeValue').textContent = `${state.bellsVolume}%`;
+
+  setValue($('iceVolume'), state.iceVolume);
+  $('iceVolumeValue').textContent = `${state.iceVolume}%`;
+
+  setValue($('flowVolume'), state.flowVolume);
+  $('flowVolumeValue').textContent = `${state.flowVolume}%`;
+
   setValue($('musicVolume'), state.musicVolume);
   $('musicVolumeValue').textContent = `${state.musicVolume}%`;
+
+  setValue($('breezeVolume'), state.breezeVolume);
+  $('breezeVolumeValue').textContent = `${state.breezeVolume}%`;
 
   setValue($('waterfallWidth'), state.waterfallWidth);
   $('waterfallWidthValue').textContent = `${state.waterfallWidth} px`;
@@ -176,7 +188,11 @@ function renderSnow() {
   $('plowThreshold').disabled = !state.atmosphereEnabled || !state.plowAutoClear;
   $('freezeIntensity').disabled = !state.idleSigns;
   $('sfxVolume').disabled = !state.soundEnabled;
+  $('bellsVolume').disabled = !state.soundEnabled;
+  $('iceVolume').disabled = !state.soundEnabled;
+  $('flowVolume').disabled = !state.soundEnabled;
   $('musicVolume').disabled = !state.musicEnabled;
+  $('breezeVolume').disabled = !state.musicEnabled && !state.soundEnabled;
 }
 
 function renderDisplays() {
@@ -357,7 +373,11 @@ wireRange('atmosphereSpeed', 'atmosphereSpeedValue', (v) => `${v.toFixed(2)}×`)
 wireRange('plowThreshold', 'plowThresholdValue', (v) => `${v}%`);
 wireRange('freezeIntensity', 'freezeIntensityValue', (v) => `${v}%`);
 wireRange('sfxVolume', 'sfxVolumeValue', (v) => `${v}%`);
+wireRange('bellsVolume', 'bellsVolumeValue', (v) => `${v}%`);
+wireRange('iceVolume', 'iceVolumeValue', (v) => `${v}%`);
+wireRange('flowVolume', 'flowVolumeValue', (v) => `${v}%`);
 wireRange('musicVolume', 'musicVolumeValue', (v) => `${v}%`);
+wireRange('breezeVolume', 'breezeVolumeValue', (v) => `${v}%`);
 wireRange('waterfallWidth', 'waterfallWidthValue', (v) => `${v} px`);
 wireRange('waterfallPower', 'waterfallPowerValue', (v) => `${v.toFixed(1)}×`);
 

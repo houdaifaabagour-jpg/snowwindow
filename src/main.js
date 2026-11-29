@@ -11,7 +11,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const {
   app,
   BrowserWindow,
@@ -272,6 +272,12 @@ function setVisible(visible) {
     if (win.isDestroyed()) continue;
     if (visible) {
       win.setAlwaysOnTop(true, 'screen-saver');
+      if (IS_MAC) {
+        win.setVisibleOnAllWorkspaces(true, {
+          visibleOnFullScreen: true,
+          skipTransformProcessType: true,
+        });
+      }
       win.showInactive();
     } else {
       win.hide();
@@ -342,9 +348,91 @@ function setDisplayEnabled(displayId, enabled) {
 // Snow settles on the top edge of other apps' windows. A tiny native helper
 // prints their rectangles as JSON lines — nothing else about them is read.
 
+let macTriedCompile = false;
+let macUseJxaFallback = false;
+
+const MAC_JXA_WINDOWINFO = `
+ObjC.import('CoreGraphics');
+ObjC.import('Foundation');
+const skip = new Set(['Window Server', 'Dock', 'SnowScreen', 'Control Center', 'Notification Center', 'SystemUIServer', 'Spotlight', 'Screenshot', 'screencaptureui', 'WindowManager', 'loginwindow']);
+const num = (v) => (v ? ObjC.unwrap(v) : 0);
+while (true) {
+  const arr = [];
+  const raw = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0);
+  const count = raw ? $.CFArrayGetCount(raw) : 0;
+  let z = 0;
+  for (let i = 0; i < count; i++) {
+    const d = ObjC.castRefToObject($.CFArrayGetValueAtIndex(raw, i));
+    const layer = num(d.objectForKey('kCGWindowLayer'));
+    if (layer !== 0) continue;
+    const owner = String(num(d.objectForKey('kCGWindowOwnerName')) || '');
+    if (!owner || skip.has(owner)) continue;
+    const alpha = num(d.objectForKey('kCGWindowAlpha'));
+    if (alpha < 0.05) continue;
+    const b = d.objectForKey('kCGWindowBounds');
+    if (!b) continue;
+    const x = num(b.objectForKey('X'));
+    const y = num(b.objectForKey('Y'));
+    const w = num(b.objectForKey('Width'));
+    const h = num(b.objectForKey('Height'));
+    if (w < 120 || h < 60) continue;
+    arr.push({ id: num(d.objectForKey('kCGWindowNumber')), pid: num(d.objectForKey('kCGWindowOwnerPID')), z: z++, owner, x, y, w, h });
+  }
+  $.printf('%s\\n', JSON.stringify(arr));
+  $.NSThread.sleepForTimeInterval(0.2);
+}
+`;
+
+function macBinaryCompatible(binPath) {
+  try {
+    const fd = fs.openSync(binPath, 'r');
+    const hdr = Buffer.alloc(8);
+    const n = fs.readSync(fd, hdr, 0, 8, 0);
+    fs.closeSync(fd);
+    if (n < 8) return false;
+    const magic = hdr.readUInt32BE(0);
+    // Universal fat Mach-O (0xcafebabe or 0xbebafeca)
+    if (magic === 0xcafebabe || magic === 0xbebafeca) return true;
+    // Little-endian 64-bit Mach-O magic (cffaedfe BE == feedfacf LE)
+    if (hdr.readUInt32LE(0) === 0xfeedfacf) {
+      const cputype = hdr.readUInt32LE(4);
+      if (process.arch === 'arm64') return cputype === 0x0100000c;
+      if (process.arch === 'x64') return cputype === 0x01000007;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function tryCompileMacHelper() {
+  if (macTriedCompile) return null;
+  macTriedCompile = true;
+  const swiftSrc = path.join(__dirname, '..', 'native', 'windowinfo.swift');
+  if (!fs.existsSync(swiftSrc)) return null;
+
+  const devTarget = path.join(__dirname, '..', 'build', 'windowinfo');
+  const cacheTarget = path.join(app.getPath('userData'), 'windowinfo');
+  const target = !app.isPackaged ? devTarget : cacheTarget;
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    execFileSync('swiftc', ['-O', '-o', target, swiftSrc], { stdio: 'ignore', timeout: 30000 });
+    fs.chmodSync(target, 0o755);
+    log('compiled macOS window enumerator for', process.arch, '->', target);
+    return target;
+  } catch (err) {
+    log('swiftc unavailable or failed:', err.message);
+    return null;
+  }
+}
+
 function windowInfoPath() {
   const name = IS_WIN ? 'windowinfo.ps1' : 'windowinfo';
-  if (app.isPackaged) return path.join(process.resourcesPath, 'native', name);
+  if (app.isPackaged) {
+    const cached = path.join(app.getPath('userData'), name);
+    if (IS_MAC && fs.existsSync(cached) && macBinaryCompatible(cached)) return cached;
+    return path.join(process.resourcesPath, 'native', name);
+  }
   const inBuild = path.join(__dirname, '..', 'build', name);
   if (fs.existsSync(inBuild)) return inBuild;
   return path.join(__dirname, '..', 'native', name);
@@ -368,13 +456,28 @@ function pushWindows() {
 function startWindowInfo() {
   if (windowInfo || shuttingDown || (!settings.windowSnow && !settings.iconSnow)) return;
 
-  const bin = windowInfoPath();
-  if (!fs.existsSync(bin)) {
+  let bin = windowInfoPath();
+  if (IS_MAC && !macUseJxaFallback) {
+    const swiftSrc = path.join(__dirname, '..', 'native', 'windowinfo.swift');
+    const missingOrBad = !fs.existsSync(bin) || !macBinaryCompatible(bin);
+    const devStale =
+      !app.isPackaged &&
+      fs.existsSync(swiftSrc) &&
+      fs.existsSync(bin) &&
+      fs.statSync(swiftSrc).mtimeMs > fs.statSync(bin).mtimeMs + 1000;
+    if (missingOrBad || devStale) {
+      const compiled = tryCompileMacHelper();
+      if (compiled) bin = compiled;
+      else if (missingOrBad) macUseJxaFallback = true;
+    }
+  }
+
+  if (!macUseJxaFallback && !fs.existsSync(bin)) {
     log('window enumerator missing at', bin, '- window-top snow is off');
     return;
   }
 
-  if (IS_MAC && !app.isPackaged) {
+  if (IS_MAC && !macUseJxaFallback && !app.isPackaged) {
     try {
       fs.chmodSync(bin, 0o755);
     } catch (_) {
@@ -382,17 +485,28 @@ function startWindowInfo() {
     }
   }
 
+  let receivedOutput = false;
   try {
-    windowInfo = IS_WIN
-      ? spawn(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', bin],
-          { windowsHide: true }
-        )
-      : spawn(bin, [], { stdio: ['ignore', 'pipe', 'ignore'] });
+    if (IS_WIN) {
+      windowInfo = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', bin],
+        { windowsHide: true }
+      );
+    } else if (IS_MAC && macUseJxaFallback) {
+      windowInfo = spawn('osascript', ['-l', 'JavaScript', '-e', MAC_JXA_WINDOWINFO], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+    } else {
+      windowInfo = spawn(bin, [], { stdio: ['ignore', 'pipe', 'ignore'] });
+    }
   } catch (err) {
     log('window enumerator failed to start:', err.message);
     windowInfo = null;
+    if (IS_MAC && !macUseJxaFallback) {
+      macUseJxaFallback = true;
+      setTimeout(startWindowInfo, 250);
+    }
     return;
   }
 
@@ -407,6 +521,7 @@ function startWindowInfo() {
       try {
         const list = JSON.parse(line);
         if (Array.isArray(list)) {
+          receivedOutput = true;
           windowInfoFailures = 0;
           lastWindows = list;
           pushWindows();
@@ -417,10 +532,21 @@ function startWindowInfo() {
     }
   });
 
-  windowInfo.on('error', (err) => log('window enumerator error:', err.message));
-  windowInfo.on('exit', (code) => {
+  windowInfo.on('error', (err) => {
+    log('window enumerator error:', err.message);
+    if (IS_MAC && !macUseJxaFallback) {
+      macUseJxaFallback = true;
+    }
+  });
+  windowInfo.on('exit', () => {
     windowInfo = null;
     if (shuttingDown || (!settings.windowSnow && !settings.iconSnow)) return;
+    if (IS_MAC && !receivedOutput && !macUseJxaFallback) {
+      const compiled = tryCompileMacHelper();
+      if (!compiled) macUseJxaFallback = true;
+      setTimeout(startWindowInfo, 300);
+      return;
+    }
     windowInfoFailures += 1;
     if (windowInfoFailures > 3) {
       log('window enumerator keeps exiting — snow on window tops is off until restart');
@@ -428,7 +554,7 @@ function startWindowInfo() {
     }
     setTimeout(startWindowInfo, 5000);
   });
-  log('window enumerator started', bin);
+  log('window enumerator started', macUseJxaFallback ? 'osascript(JXA)' : bin);
 }
 
 function stopWindowInfo() {
@@ -577,10 +703,38 @@ function rebuildTray() {
           click: () => applySettings({ ...settings, soundEnabled: !settings.soundEnabled }),
         },
         {
-          label: 'Winter music box',
+          label: 'SFX level',
+          submenu: [0, 25, 50, 75, 100].map((v) => ({
+            label: v === 0 ? 'Mute (0%)' : `${v}%`,
+            type: 'radio',
+            checked: settings.sfxVolume === v,
+            click: () => applySettings({ ...settings, soundEnabled: v > 0, sfxVolume: v }),
+          })),
+        },
+        { type: 'separator' },
+        {
+          label: 'Winter music',
           type: 'checkbox',
           checked: settings.musicEnabled,
           click: () => applySettings({ ...settings, musicEnabled: !settings.musicEnabled }),
+        },
+        {
+          label: 'Music level',
+          submenu: [0, 25, 50, 75, 100].map((v) => ({
+            label: v === 0 ? 'Mute (0%)' : `${v}%`,
+            type: 'radio',
+            checked: settings.musicVolume === v,
+            click: () => applySettings({ ...settings, musicEnabled: v > 0, musicVolume: v }),
+          })),
+        },
+        {
+          label: 'Wind breeze level',
+          submenu: [0, 25, 50, 75, 100].map((v) => ({
+            label: v === 0 ? 'Mute (0%)' : `${v}%`,
+            type: 'radio',
+            checked: settings.breezeVolume === v,
+            click: () => applySettings({ ...settings, breezeVolume: v }),
+          })),
         },
       ],
     },

@@ -150,21 +150,33 @@ test('audio settings default on and clamp volumes between 0 and 100', () => {
   const def = S.normalize({});
   assert.equal(def.soundEnabled, true);
   assert.equal(def.sfxVolume, 55);
+  assert.equal(def.bellsVolume, 75);
+  assert.equal(def.iceVolume, 65);
+  assert.equal(def.flowVolume, 60);
   assert.equal(def.musicEnabled, true);
   assert.equal(def.musicVolume, 30);
+  assert.equal(def.breezeVolume, 35);
   assert.equal(def.musicStyle, 'flowmusic');
 
   const custom = S.normalize({
     soundEnabled: false,
     sfxVolume: 150,
+    bellsVolume: -5,
+    iceVolume: 82.4,
+    flowVolume: 200,
     musicEnabled: false,
     musicVolume: -10,
+    breezeVolume: 95,
     musicStyle: 'musicbox',
   });
   assert.equal(custom.soundEnabled, false);
   assert.equal(custom.sfxVolume, 100);
+  assert.equal(custom.bellsVolume, 0);
+  assert.equal(custom.iceVolume, 82);
+  assert.equal(custom.flowVolume, 100);
   assert.equal(custom.musicEnabled, false);
   assert.equal(custom.musicVolume, 0);
+  assert.equal(custom.breezeVolume, 95);
   assert.equal(custom.musicStyle, 'musicbox');
   assert.equal(S.normalize({ musicStyle: 'invalid' }).musicStyle, 'flowmusic');
 });
